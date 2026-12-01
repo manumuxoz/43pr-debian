@@ -45,8 +45,11 @@ if [ -d "$bat" ]; then
     fi
     for t in "$bat"/temp "$bat"/hwmon*/temp1_input; do
         [ -r "$t" ] || continue; v="$(readf "$t")"; [ -n "$v" ] || continue
-        [ "$v" -gt 1000 ] 2>/dev/null && v=$((v / 1000))
-        info "Temperatura de batería: ${v} °C"; break
+        case "$t" in
+            */hwmon*/temp*_input) c=$((v / 1000)) ;;  # millidegrees
+            *) c=$((v / 10)) ;;                       # power_supply temp: tenths
+        esac
+        info "Temperatura de batería: ${c} °C"; break
     done
 else
     warn "No existe /sys/class/power_supply/BAT0"
@@ -54,7 +57,7 @@ fi
 ac_online=0
 for ac in /sys/class/power_supply/*; do
     case "$(readf "$ac/type")" in
-        Mains|USB|USB_PD)
+        Mains|USB*)
             [ "$(readf "$ac/online")" = 1 ] && ac_online=1
             ;;
     esac

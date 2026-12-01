@@ -7,7 +7,7 @@
 on_ac=0
 for supply in /sys/class/power_supply/*; do
     case "$(cat "$supply/type" 2>/dev/null)" in
-        Mains|USB|USB_PD)
+        Mains|USB*)
             if [ "$(cat "$supply/online" 2>/dev/null)" = "1" ]; then
                 on_ac=1
                 break

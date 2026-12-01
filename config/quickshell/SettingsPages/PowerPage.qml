@@ -42,23 +42,31 @@ Item {
 
     // --- helpers -----------------------------------------------------
 
+    function isMissing(value) {
+        return value === null || value === undefined || value === ""
+    }
+
     function numberOr(value, fallback) {
+        if (page.isMissing(value)) return fallback
         var n = Number(value)
         return isFinite(n) ? n : fallback
     }
 
     function formatNumber(value, decimals) {
+        if (page.isMissing(value)) return "—"
         var n = Number(value)
         if (!isFinite(n)) return "—"
         return n.toFixed(decimals !== undefined ? decimals : 1)
     }
 
     function percent(value) {
+        if (page.isMissing(value)) return "—"
         var n = Number(value)
         return isFinite(n) ? Math.round(n) + "%" : "—"
     }
 
     function formatMinutes(mins) {
+        if (page.isMissing(mins)) return "—"
         var n = Number(mins)
         if (!isFinite(n) || n <= 0) return "—"
         if (n >= 90) return Math.floor(n / 60) + " h " + Math.round(n % 60) + " min"
@@ -66,6 +74,7 @@ Item {
     }
 
     function healthGrade(value) {
+        if (page.isMissing(value)) return "—"
         var n = Number(value)
         if (!isFinite(n)) return "—"
         if (n >= 90) return "EXCELLENT"
@@ -75,6 +84,7 @@ Item {
     }
 
     function gradeColor(value) {
+        if (page.isMissing(value)) return Theme.textDim
         var n = Number(value)
         if (!isFinite(n)) return Theme.textDim
         if (n >= 90) return Theme.ok
@@ -99,6 +109,7 @@ Item {
     }
 
     function pushPower(value) {
+        if (page.isMissing(value)) return
         var w = Number(value)
         if (!isFinite(w)) return
         var values = page.powerHistory.slice()
@@ -123,9 +134,13 @@ Item {
             page.status = data
             page.pushPower(data.power_w)
 
+            // A supported limit file can still be unreadable; only trust a
+            // finite value, otherwise the buttons would show a bogus 0 %.
+            var limit = data.charge_limit
             var supported = data.charge_limit_supported === true
+                && limit !== null && limit !== undefined && isFinite(Number(limit))
             page.limitKnown = supported
-            if (supported && !pSetLimit.running) page.limitValue = Number(data.charge_limit)
+            if (supported && !pSetLimit.running) page.limitValue = Number(limit)
             else if (!supported) page.limitValue = -1
         } catch (e) {
             console.warn("Invalid battery status JSON:", e)
@@ -173,7 +188,10 @@ Item {
     }
 
     function applyPerformance(text) {
-        var lines = text.trim().split("\n")
+        // Split without trimming: the first or last field can legitimately be
+        // empty (no governor, no coretemp, ...) and trimming would shift every
+        // following line into the wrong field.
+        var lines = text.replace(/\r/g, "").split("\n")
         if (lines.length >= 9) {
             page.governor = lines[0].trim() || "—"
             page.epp = lines[1].trim() || "—"
@@ -195,6 +213,11 @@ Item {
         }
     }
 
+    function sampleValue(sample, key) {
+        // The power graph stores plain numbers; the health graph stores objects.
+        return sample !== null && typeof sample === "object" ? sample[key] : sample
+    }
+
     function drawSparkline(ctx, samples, key, minValue, maxValue, color, fill) {
         var w = ctx.canvas.width
         var h = ctx.canvas.height
@@ -209,7 +232,7 @@ Item {
         ctx.beginPath()
         ctx.moveTo(0, h)
         for (var i = 0; i < samples.length; i++) {
-            var value = Number(samples[i][key])
+            var value = Number(page.sampleValue(samples[i], key))
             if (!isFinite(value)) value = min
             var y = h - Math.max(0, Math.min(1, (value - min) / (max - min))) * h
             ctx.lineTo(i * step, y)
@@ -221,7 +244,7 @@ Item {
 
         ctx.beginPath()
         for (var j = 0; j < samples.length; j++) {
-            var v = Number(samples[j][key])
+            var v = Number(page.sampleValue(samples[j], key))
             if (!isFinite(v)) v = min
             var yy = h - Math.max(0, Math.min(1, (v - min) / (max - min))) * h
             if (j) ctx.lineTo(j * step, yy)
@@ -321,6 +344,9 @@ Item {
         property string bottomLabel: ""
 
         onSamplesChanged: canvas.requestPaint()
+        onMinValueChanged: canvas.requestPaint()
+        onMaxValueChanged: canvas.requestPaint()
+        onValueKeyChanged: canvas.requestPaint()
 
         Rectangle {
             anchors.fill: parent

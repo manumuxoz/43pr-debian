@@ -39,12 +39,16 @@ Scope {
     }
 
     function loadHardware(text) {
-        var lines = text.trim().split("\n")
+        // Do not trim: either line can be empty when the knob is missing, and
+        // trimming would shift the remaining value into the wrong field.
+        var lines = String(text).replace(/\r/g, "").split("\n")
         if (lines.length >= 2) {
             var noTurbo = lines[0].trim()
-            if (noTurbo !== "") agent.currentNoTurbo = Number(noTurbo)
+            var noTurboValue = Number(noTurbo)
+            if (noTurbo !== "" && isFinite(noTurboValue)) agent.currentNoTurbo = noTurboValue
             var limit = lines[1].trim()
-            if (limit !== "") agent.currentLimit = Number(limit)
+            var limitValue = Number(limit)
+            if (limit !== "" && isFinite(limitValue)) agent.currentLimit = limitValue
         }
         agent.hardwareReady = true
         agent.maybeRestore()

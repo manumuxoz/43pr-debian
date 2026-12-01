@@ -36,15 +36,18 @@ def safe_float(value):
 def find_battery():
     found = []
     for path in sorted(glob.glob(os.path.join(POWER_SUPPLY, "*"))):
+        # Some batteries do not expose `present` at all; only an explicit 0
+        # means the pack is missing.
         present = read_text(os.path.join(path, "present"))
-        if read_text(os.path.join(path, "type")) == "Battery" and present == "1":
+        if read_text(os.path.join(path, "type")) == "Battery" and present != "0":
             found.append(path)
     return min(found, key=lambda p: (os.path.basename(p) != "BAT0", p), default=None)
 def find_ac():
-    preferred = os.path.join(POWER_SUPPLY, "ADP1")
-    candidates = [preferred] if os.path.isdir(preferred) else []
-    candidates += [p for p in sorted(glob.glob(os.path.join(POWER_SUPPLY, "*")))
-                   if p != preferred and read_text(os.path.join(p, "type")) in ("Mains", "USB")]
+    def is_charger(path):
+        kind = read_text(os.path.join(path, "type")) or ""
+        return kind == "Mains" or kind.startswith("USB")
+    candidates = [p for p in sorted(glob.glob(os.path.join(POWER_SUPPLY, "*")))
+                  if is_charger(p)]
     return any(read_text(os.path.join(p, "online")) == "1" for p in candidates)
 def find_binary(name):
     candidates = (shutil.which(name), f"/usr/sbin/{name}", f"/sbin/{name}")
@@ -66,6 +69,10 @@ def battery_temperature(device):
         raw = read_int(path)
         if raw:
             return round(raw / 1000, 1)
+    # power_supply `temp` is exposed in tenths of a degree Celsius.
+    raw = read_int(os.path.join(device, "temp"))
+    if raw:
+        return round(raw / 10, 1)
     return None
 def time_estimate(device, status, now_ah, full_ah, current_a, charging):
     if status != ("Charging" if charging else "Discharging") or not current_a or current_a <= 0:

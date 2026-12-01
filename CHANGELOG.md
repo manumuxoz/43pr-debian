@@ -179,6 +179,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The gap between the Waybar notification bell and the volume indicator now
   matches the spacing of the other right-side modules. The bell glyph leaves
   more side bearing inside its box than the speaker, so it looked tighter.
+- The battery power graph in Settings → Power now plots its samples. The graph
+  stored plain numbers while the shared sparkline expected objects, so every
+  point fell back to zero and the line was invisible. It also repaints when
+  the scale changes.
+- The Power page and `PowerAgent` no longer shift sysfs fields when one of them
+  is missing: `power-info.sh` always prints nine lines, but trimming the whole
+  output dropped a leading or trailing empty value and discarded the rest of
+  the performance data (or restored the charge limit to the wrong field on
+  non-Intel machines). Missing battery values are also shown as `—` instead of
+  `0`, and an unreadable charge-limit file no longer displays a bogus 0 %.
+- `battery-health.py` now detects batteries that do not expose `present`,
+  treats every USB power supply (`USB`, `USB_PD`, `USB_PD_DRP`, `USB_CDP`, …)
+  as a charger like the suspend listener already did, and falls back to the
+  `power_supply/temp` attribute (tenths of a degree) when the battery has no
+  hwmon sensor. `tools/power-audit.sh` scales that `temp` attribute correctly
+  instead of printing 450 °C for 45 °C.
 
 ### Removed
 
