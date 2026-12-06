@@ -149,20 +149,34 @@ Item {
         running: true
 
         stdout: StdioCollector {
-            onStreamFinished: page.wifiEnabled = text.trim() === "enabled"
+            onStreamFinished: {
+                var value = text.trim()
+                if (value !== "enabled" && value !== "disabled")
+                    return
+
+                var enabled = value === "enabled"
+                var changed = enabled !== page.wifiEnabled
+                page.wifiEnabled = enabled
+
+                // React to the radio's actual state, not to the requested one:
+                // nmcli can fail (rfkill, polkit) after the toggle was clicked.
+                if (changed) {
+                    page.pendingSsid = ""
+                    if (enabled)
+                        pList.running = true
+                    else
+                        page.networks = []
+                }
+            }
         }
     }
 
     Process {
         id: pRadioSet
 
-        stdout: StdioCollector {
-            onStreamFinished: {
-                pRadioGet.running = true
-                if (page.wifiEnabled) pList.running = true
-                else page.networks = []
-            }
-        }
+        // Re-read the state once the command has exited, whether it succeeded
+        // or not, so the toggle and the network list never drift from nmcli.
+        onExited: pRadioGet.running = true
     }
 
     function setWifiEnabled(on) {
@@ -177,7 +191,20 @@ Item {
 
         stdout: StdioCollector {
             onStreamFinished: {
+                // A list request started before the radio was turned off can
+                // finish afterwards; never repopulate the UI in that case.
+                if (!page.wifiEnabled) {
+                    page.networks = []
+                    return
+                }
+
                 var out = []
+                // nmcli prints one line per BSSID, so a network broadcast by
+                // several access points (2.4/5/6 GHz bands, mesh nodes,
+                // repeaters) shows up repeated. Collapse them into one row
+                // per SSID, keeping the strongest signal and the union of
+                // the connected/secured flags.
+                var bySsid = Object.create(null)
                 var raw = text.trim()
 
                 if (raw) {
@@ -213,14 +240,32 @@ Item {
                         var signal = parseInt(fields[2])
                         if (isNaN(signal)) signal = 0
 
-                        out.push({
-                            ssid: fields[1],
-                            signal: signal,
-                            secured: fields[3] !== "" && fields[3] !== "--",
-                            connected: fields[0] === "*"
-                        })
+                        var secured = fields[3] !== "" && fields[3] !== "--"
+                        var connected = fields[0] === "*"
+                        var entry = bySsid[fields[1]]
+
+                        if (entry) {
+                            if (signal > entry.signal) entry.signal = signal
+                            entry.secured = entry.secured || secured
+                            entry.connected = entry.connected || connected
+                        } else {
+                            entry = {
+                                ssid: fields[1],
+                                signal: signal,
+                                secured: secured,
+                                connected: connected
+                            }
+                            bySsid[fields[1]] = entry
+                            out.push(entry)
+                        }
                     }
                 }
+
+                // Active network first, then strongest signal.
+                out.sort(function (a, b) {
+                    if (a.connected !== b.connected) return a.connected ? -1 : 1
+                    return b.signal - a.signal
+                })
 
                 page.networks = out
             }
@@ -238,8 +283,9 @@ Item {
             if (page.wifiEnabled) pList.running = true
         }
 
-        stdout: StdioCollector { onStreamFinished: pConnect.refresh() }
-        stderr: StdioCollector { onStreamFinished: pConnect.refresh() }
+        // Refresh once per command. Listening on both stdout and stderr ran
+        // the follow-up nmcli queries twice for a single connect/disconnect.
+        onExited: pConnect.refresh()
     }
 
     function connectOpen(ssid) {

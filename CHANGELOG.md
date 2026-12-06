@@ -122,6 +122,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Settings → Network no longer lists the same Wi-Fi network several times.
+  `nmcli device wifi list` prints one line per BSSID, so an SSID broadcast by
+  several access points (2.4/5/6 GHz bands, repeaters, mesh nodes) was added
+  once per radio. The page now merges rows by SSID, keeping the strongest
+  signal and the union of the connected and secured flags, and shows the
+  active network first. The toggle now follows the radio's real state: turning
+  it off clears the list and any open password prompt, turning it on reloads
+  the list, and a scan that was already running can no longer repopulate the
+  page after Wi-Fi was disabled. Connect and disconnect commands refresh the
+  page once instead of once per output stream.
 - The greeter no longer dies after compiling hyprlogin against the wrong
   hyprutils ABI. On Debian 13 backports `/usr/bin/Hyprland` uses
   `libhyprutils.so.12`, while the current `libhyprutils-dev` compiles against
