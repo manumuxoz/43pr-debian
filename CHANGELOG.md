@@ -122,6 +122,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The greeter no longer dies after compiling hyprlogin against the wrong
+  hyprutils ABI. On Debian 13 backports `/usr/bin/Hyprland` uses
+  `libhyprutils.so.12`, while the current `libhyprutils-dev` compiles against
+  `.13`; a `.13`-linked hyprlogin exited immediately and greetd logged
+  `client loop failed: Broken pipe`, leaving the login screen without a
+  client. `scripts/greeter/build-hyprlogin12.sh` detects the compositor's
+  soname, builds against it (temporarily installing `libhyprutils-dev` 0.13.1
+  and restoring it afterwards), applies the unlock-race and PAM-info patches,
+  and installs the binary. `scripts/fingerprint/instalar.sh` now preserves an
+  already patched, ABI-matching hyprlogin instead of rebuilding it blindly.
+- Fingerprint unlock and login no longer "disable themselves". The root cause
+  was `ldconfig` sorting `libfprint-2.so.2.0.0.bak-fork` above the real
+  `libfprint-2.so.2.0.0`, so fprintd loaded an old build without the SDCP
+  reconnect fix. `scripts/fingerprint/instalar.sh` now builds the fork with the
+  reconnect/reliability fixes and installs it in `/usr/local` (so `apt upgrade`
+  of `libfprint-2-2` cannot replace it), moves stale backups out of the
+  library directories, keeps the sensor powered with a udev rule, adds an
+  fprintd drop-in without the systemd start-rate-limit, fixes
+  `/etc/pam.d/greetd` (`success=end` is not valid PAM syntax and rejected
+  correct passwords; it is now `pam_nologin` + `pam_fprintd sufficient`),
+  rebuilds hyprlogin with the unlock-race patch and the greetd PAM-info
+  response fix, and adds `scripts/fingerprint/doctor.sh`. The local fork also
+  carries the periodic
+  identify re-arm (a lock screen left open no longer loses the first touch),
+  thermal-timer, EC key-width and task-SSM fixes; full notes in
+  `docs/fingerprint.md`.
 - Clicking a workspace icon in Waybar now keeps working after a manual
   `waybar` restart. A plain `/usr/bin/waybar` launched inside the session
   bypassed `waybar-start.sh`, so Waybar sent the legacy `dispatch workspace N`

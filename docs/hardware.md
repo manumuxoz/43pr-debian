@@ -72,8 +72,9 @@ The three-finger workspace swipe gesture is also configured there.
 
 ## Fingerprint
 
-- EgisTech `1c7a:0584` — see [`fingerprint.md`](fingerprint.md) for the
-  libfprint fork, the build patch and PAM.
+- EgisTech `1c7a:0587` (`ETU905A88-E`; family `0584`/`05a5`) — see
+  [`fingerprint.md`](fingerprint.md) for the libfprint fork, the SDCP
+  reconnect/reliability fixes, the installer and PAM.
 
 ## Camera (webcam)
 

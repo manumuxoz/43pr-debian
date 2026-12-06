@@ -74,6 +74,12 @@ sudo apt install --no-install-recommends ranger file less python3-chardet python
 sudo apt install greetd          # 0.10.3-4
 sudo apt install fprintd libpam-fprintd   # see docs/fingerprint.md
 
+# To rebuild the libfprint egismoc fork (optional; the installer does it):
+# sudo apt install build-essential meson ninja-build libssl-dev libglib2.0-dev \
+#   libgudev-1.0-dev libusb-1.0-0-dev libpixman-1-dev libcairo2-dev \
+#   libgirepository1.0-dev libudev-dev
+# See scripts/fingerprint/instalar.sh and docs/fingerprint.md.
+
 # Optional rescue display manager
 sudo apt install sddm
 

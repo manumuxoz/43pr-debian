@@ -1,0 +1,10 @@
+# 43pr-debian: keep the EgisTec fingerprint reader powered.
+#
+# egismoc_open() resets the USB device.  If the reader is runtime-suspended,
+# that reset can turn into a full USB disconnect/re-enumeration and fprintd
+# reports "This device has been removed from the system" in the middle of an
+# enroll or verify.  Keep the reader on (it draws little power) and disable
+# runtime autosuspend.  This runs after systemd's 60-autosuspend.rules.
+ACTION=="add|change", SUBSYSTEM=="usb", ATTR{idVendor}=="1c7a", ATTR{idProduct}=="0584", ATTR{power/control}="on"
+ACTION=="add|change", SUBSYSTEM=="usb", ATTR{idVendor}=="1c7a", ATTR{idProduct}=="0587", ATTR{power/control}="on"
+ACTION=="add|change", SUBSYSTEM=="usb", ATTR{idVendor}=="1c7a", ATTR{idProduct}=="05a5", ATTR{power/control}="on"

@@ -1,0 +1,340 @@
+diff --git a/libfprint/drivers/egismoc/egismoc.c b/libfprint/drivers/egismoc/egismoc.c
+index ab0a19a..b8215dc 100644
+--- a/libfprint/drivers/egismoc/egismoc.c
++++ b/libfprint/drivers/egismoc/egismoc.c
+@@ -36,6 +36,7 @@
+ #include "fpi-byte-writer.h"
+ 
+ #include "egismoc.h"
++#include "fpi-sdcp-device-private.h"
+ 
+ struct _FpiDeviceEgisMoc
+ {
+@@ -86,6 +87,10 @@ egismoc_validate_response_prefix (const guchar *buffer_in,
+                                   const guchar *valid_prefix,
+                                   const gsize   valid_prefix_len)
+ {
++  /* never read past the end of a short response */
++  if (buffer_in_len < egismoc_read_prefix_len + EGISMOC_CHECK_BYTES_LENGTH + valid_prefix_len)
++    return FALSE;
++
+   const gboolean result = memcmp (buffer_in +
+                                   (egismoc_read_prefix_len +
+                                    EGISMOC_CHECK_BYTES_LENGTH),
+@@ -102,6 +107,10 @@ egismoc_validate_response_suffix (const guchar *buffer_in,
+                                   const guchar *valid_suffix,
+                                   const gsize   valid_suffix_len)
+ {
++  /* never read before the start of a short response */
++  if (buffer_in_len < valid_suffix_len)
++    return FALSE;
++
+   const gboolean result = memcmp (buffer_in + (buffer_in_len - valid_suffix_len),
+                                   valid_suffix,
+                                   valid_suffix_len) == 0;
+@@ -359,8 +368,58 @@ egismoc_wait_finger_ssm_done (FpiSsm   *ssm,
+   self->wait_finger_ssm = NULL;
+   self->wait_finger_start = 0;
+ 
++  /*
++   * Fail the parent task SSM instead of reporting the action error directly.
++   * Otherwise task_ssm is never completed and stays set, and the next action
++   * or the next open aborts the whole daemon on the task_ssm == NULL assertion.
++   */
+   if (error)
+-    fpi_device_action_error (device, error);
++    {
++      if (self->task_ssm)
++        fpi_ssm_mark_failed (self->task_ssm, error);
++      else
++        fpi_device_action_error (device, error);
++    }
++}
++
++static void
++egismoc_wait_finger_cool_cmd_cb (FpDevice *device,
++                                 guchar   *buffer_in,
++                                 gsize     length_in,
++                                 GError   *error)
++{
++  FpiDeviceEgisMoc *self = FPI_DEVICE_EGISMOC (device);
++
++  if (!self->wait_finger_ssm)
++    {
++      g_clear_error (&error);
++      return;
++    }
++
++  if (error)
++    fpi_ssm_mark_failed (self->wait_finger_ssm, error);
++  else
++    fpi_ssm_next_state (self->wait_finger_ssm);
++}
++
++static void
++egismoc_wait_finger_cool_rearm_cb (FpDevice *device,
++                                   guchar   *buffer_in,
++                                   gsize     length_in,
++                                   GError   *error)
++{
++  FpiDeviceEgisMoc *self = FPI_DEVICE_EGISMOC (device);
++
++  if (!self->wait_finger_ssm)
++    {
++      g_clear_error (&error);
++      return;
++    }
++
++  if (error)
++    fpi_ssm_mark_failed (self->wait_finger_ssm, error);
++  else
++    fpi_ssm_jump_to_state (self->wait_finger_ssm, WAIT_FINGER_NOT_ON_SENSOR);
+ }
+ 
+ static void
+@@ -370,23 +429,41 @@ egismoc_finger_on_sensor_cb (FpiUsbTransfer *transfer,
+                              GError         *error)
+ {
+   fp_dbg ("Finger on sensor callback");
++  FpiDeviceEgisMoc *self = FPI_DEVICE_EGISMOC (device);
+ 
+   g_return_if_fail (transfer->ssm);
+ 
+-  if (error) {
+-    fpi_ssm_mark_failed (transfer->ssm, error);
+-    return;
+-  }
++  if (error)
++    {
++      /*
++       * The identify wait is refreshed periodically (see
++       * egismoc_wait_finger_run_state): the sensor resets itself after a few
++       * seconds armed, so re-arm it instead of failing the whole verify.
++       */
++      if (g_error_matches (error, G_USB_DEVICE_ERROR, G_USB_DEVICE_ERROR_TIMED_OUT) &&
++          self->task_ssm &&
++          fpi_ssm_get_cur_state (self->task_ssm) == IDENTIFY_WAIT_FINGER &&
++          !g_cancellable_is_cancelled (self->interrupt_cancellable))
++        {
++          g_error_free (error);
++          fpi_ssm_jump_to_state (transfer->ssm, WAIT_FINGER_COOL_RESET);
++          return;
++        }
++
++      fpi_ssm_mark_failed (transfer->ssm, error);
++      return;
++    }
+ 
+   /* finger is "present" when buffer begins with "SIGE" and ends in valid suffix */
+-  if (memcmp (transfer->buffer, egismoc_read_prefix, 4) == 0 &&
++  if (transfer->actual_length >= 4 &&
++      memcmp (transfer->buffer, egismoc_read_prefix, 4) == 0 &&
+       egismoc_validate_response_suffix (transfer->buffer,
+                                         transfer->actual_length,
+                                         rsp_sensor_has_finger_suffix,
+                                         rsp_sensor_has_finger_suffix_len))
+     {
+       fpi_device_report_finger_status (device, FP_FINGER_STATUS_PRESENT);
+-      fpi_ssm_next_state (transfer->ssm);
++      fpi_ssm_jump_to_state (transfer->ssm, WAIT_FINGER_ON_SENSOR);
+     }
+   else
+     {
+@@ -400,11 +477,14 @@ egismoc_wait_finger_run_state (FpiSsm   *ssm,
+ {
+   FpiDeviceEgisMoc *self = FPI_DEVICE_EGISMOC (device);
+   g_autoptr(FpiUsbTransfer) transfer = NULL;
++  gboolean is_identify_wait = self->task_ssm &&
++                              fpi_ssm_get_cur_state (self->task_ssm) == IDENTIFY_WAIT_FINGER;
+ 
+   switch (fpi_ssm_get_cur_state (ssm))
+     {
+     case WAIT_FINGER_NOT_ON_SENSOR:
+-      if (self->wait_finger_start + EGISMOC_FINGER_ON_SENSOR_TIMEOUT_USEC > g_get_monotonic_time ())
++      if (is_identify_wait ||
++          self->wait_finger_start + EGISMOC_FINGER_ON_SENSOR_TIMEOUT_USEC > g_get_monotonic_time ())
+         {
+           transfer = fpi_usb_transfer_new (device);
+           fpi_usb_transfer_fill_interrupt (transfer, EGISMOC_EP_CMD_INTERRUPT_IN,
+@@ -415,10 +495,11 @@ egismoc_wait_finger_run_state (FpiSsm   *ssm,
+           transfer->short_is_error = FALSE;
+ 
+           fpi_usb_transfer_submit (g_steal_pointer (&transfer),
+-                                  EGISMOC_USB_INTERRUPT_TIMEOUT,
+-                                  self->interrupt_cancellable,
+-                                  egismoc_finger_on_sensor_cb,
+-                                  NULL);
++                                   is_identify_wait ? EGISMOC_IDENTIFY_REFRESH_TIMEOUT
++                                                    : EGISMOC_USB_INTERRUPT_TIMEOUT,
++                                   self->interrupt_cancellable,
++                                   egismoc_finger_on_sensor_cb,
++                                   NULL);
+         }
+       else
+         {
+@@ -428,6 +509,21 @@ egismoc_wait_finger_run_state (FpiSsm   *ssm,
+         }
+       break;
+ 
++    case WAIT_FINGER_COOL_RESET:
++      egismoc_exec_cmd (device, cmd_sensor_reset, cmd_sensor_reset_len,
++                        NULL, egismoc_wait_finger_cool_cmd_cb);
++      break;
++
++    case WAIT_FINGER_COOL_SLEEP:
++      fpi_ssm_next_state_delayed (ssm, EGISMOC_IDENTIFY_COOLDOWN_DELAY_MS);
++      break;
++
++    case WAIT_FINGER_COOL_REARM:
++      self->wait_finger_start = g_get_monotonic_time ();
++      egismoc_exec_cmd (device, cmd_sensor_identify, cmd_sensor_identify_len,
++                        NULL, egismoc_wait_finger_cool_rearm_cb);
++      break;
++
+     case WAIT_FINGER_ON_SENSOR:
+       fpi_ssm_mark_completed (ssm);
+       fpi_ssm_next_state (self->task_ssm);
+@@ -595,6 +691,24 @@ egismoc_sdcp_connect_cb (FpDevice *device,
+     fpi_ssm_next_state (self->task_ssm);
+ }
+ 
++/*
++ * egismoc devices do not keep their SDCP secure connection alive: the device is
++ * reset on every open (see egismoc_open()) and the session is also lost across
++ * suspends or when fprintd restarts. A connection claim cached from a previous
++ * run is therefore no longer valid even though fprintd would reuse it, which
++ * makes the device's Identify/Enroll MAC check fail. Discard any cached claim
++ * and generate fresh host keys so the caller performs a full SDCP `Connect`
++ * handshake for the current device session.
++ */
++static void
++egismoc_sdcp_force_reconnect (FpDevice *device)
++{
++  FpiSdcpDevice *sdcp_dev = FPI_SDCP_DEVICE (device);
++
++  fpi_sdcp_device_delete_cached_claim (sdcp_dev);
++  fpi_sdcp_set_host_keys (sdcp_dev, NULL, NULL);
++}
++
+ /*
+  * Builds the full SDCP "Connect" payload. This payload can be used during either
+  * enrollment or identify/verify actions depending on which one is needed first.
+@@ -1310,6 +1424,8 @@ egismoc_enroll_run_state (FpiSsm   *ssm,
+   switch (fpi_ssm_get_cur_state (ssm))
+     {
+     case ENROLL_SDCP_CONNECT:
++      /* never trust a cached claim: always establish a fresh connection */
++      egismoc_sdcp_force_reconnect (device);
+       if (fpi_sdcp_device_is_connected (sdcp_dev))
+         {
+           fpi_ssm_next_state (ssm);
+@@ -1593,6 +1709,8 @@ egismoc_identify_run_state (FpiSsm   *ssm,
+   switch (fpi_ssm_get_cur_state (ssm))
+     {
+     case IDENTIFY_SDCP_CONNECT:
++      /* never trust a cached claim: always establish a fresh connection */
++      egismoc_sdcp_force_reconnect (device);
+       if (fpi_sdcp_device_is_connected (sdcp_dev))
+         {
+           fpi_ssm_next_state (ssm);
+@@ -1904,7 +2022,17 @@ egismoc_open (FpDevice *device)
+       return;
+     }
+ 
+-  g_assert (self->task_ssm == NULL);
++  /*
++   * The device was closed, so no action can still use a leftover task SSM.
++   * Drop it instead of aborting the whole daemon (a cancelled action may
++   * leave it set and the next open used to assert on it).
++   */
++  if (self->task_ssm)
++    {
++      fp_warn ("Discarding stale task state machine left over from a previous action");
++      self->task_ssm = NULL;
++    }
++
+   self->task_ssm = fpi_ssm_new (device, egismoc_dev_init_handler, DEV_INIT_STATES);
+   fpi_ssm_start (self->task_ssm, egismoc_dev_init_done);
+ }
+@@ -1964,8 +2092,12 @@ fpi_device_egismoc_class_init (FpiDeviceEgisMocClass *klass)
+   dev_class->scan_type = FP_SCAN_TYPE_PRESS;
+   dev_class->id_table = egismoc_id_table;
+   dev_class->nr_enroll_stages = EGISMOC_MAX_ENROLL_STAGES_DEFAULT;
+-  /* device should be "always off" unless being used */
+-  dev_class->temp_hot_seconds = 0;
++  /* Match-on-Chip sensor: disable libfprint's software thermal timer (-1)
++   * just like elanmoc, goodixmoc, focaltech_moc, fpcmoc, realtek and synaptics.
++   * Setting 0 actually selects DEFAULT_TEMP_HOT_SECONDS (180s) in fp-device.c,
++   * causing spurious "Device disabled to prevent overheating" errors when the
++   * lock screen is left open for a few minutes. */
++  dev_class->temp_hot_seconds = -1;
+ 
+   dev_class->probe = egismoc_probe;
+   dev_class->open = egismoc_open;
+diff --git a/libfprint/drivers/egismoc/egismoc.h b/libfprint/drivers/egismoc/egismoc.h
+index f9cba5d..186ad54 100644
+--- a/libfprint/drivers/egismoc/egismoc.h
++++ b/libfprint/drivers/egismoc/egismoc.h
+@@ -47,6 +47,8 @@ G_DECLARE_FINAL_TYPE (FpiDeviceEgisMoc, fpi_device_egismoc, FPI, DEVICE_EGISMOC,
+ #define EGISMOC_USB_SEND_TIMEOUT 5000
+ #define EGISMOC_USB_RECV_TIMEOUT 5000
+ #define EGISMOC_USB_INTERRUPT_TIMEOUT 60000
++#define EGISMOC_IDENTIFY_REFRESH_TIMEOUT 15000
++#define EGISMOC_IDENTIFY_COOLDOWN_DELAY_MS 1200
+ 
+ #define EGISMOC_USB_IN_RECV_LENGTH 4096
+ #define EGISMOC_USB_INTERRUPT_IN_RECV_LENGTH 64
+@@ -187,6 +189,9 @@ typedef enum {
+ 
+ typedef enum {
+   WAIT_FINGER_NOT_ON_SENSOR,
++  WAIT_FINGER_COOL_RESET,
++  WAIT_FINGER_COOL_SLEEP,
++  WAIT_FINGER_COOL_REARM,
+   WAIT_FINGER_ON_SENSOR,
+   WAIT_FINGER_STATES,
+ } WaitFingerStates;
+diff --git a/libfprint/fpi-sdcp-device.c b/libfprint/fpi-sdcp-device.c
+index ff78377..9334a8d 100644
+--- a/libfprint/fpi-sdcp-device.c
++++ b/libfprint/fpi-sdcp-device.c
+@@ -238,10 +238,15 @@ fpi_sdcp_set_host_keys (FpiSdcpDevice *device,
+       g_error ("Failed getting private key");
+       return FALSE;
+     }
+-  private_key_len = BN_num_bytes (private_key_bn);
+-  g_assert (private_key_len == SDCP_PRIVATE_KEY_SIZE);
++  /*
++   * A random P-256 private scalar has a leading zero byte ~1 time in 256, so
++   * BN_num_bytes() can be less than SDCP_PRIVATE_KEY_SIZE (32). Serialize with
++   * BN_bn2binpad() to a fixed 32-byte big-endian buffer instead of asserting.
++   */
++  g_assert (BN_num_bytes (private_key_bn) <= SDCP_PRIVATE_KEY_SIZE);
++  private_key_len = SDCP_PRIVATE_KEY_SIZE;
+   private_key = g_malloc0 (private_key_len);
+-  if (!BN_bn2bin (private_key_bn, private_key))
++  if (BN_bn2binpad (private_key_bn, private_key, private_key_len) != private_key_len)
+     {
+       g_error ("Failed getting private key bytes");
+       return FALSE;
+@@ -528,7 +533,7 @@ fpi_sdcp_device_delete_cached_claim (FpiSdcpDevice *self)
+ 
+   path = fpi_sdcp_device_get_cached_claim_path (self);
+ 
+-  if (!g_file_test (path, G_FILE_TEST_EXISTS | G_FILE_TEST_IS_REGULAR))
++  if (!path || !g_file_test (path, G_FILE_TEST_EXISTS | G_FILE_TEST_IS_REGULAR))
+     return;
+ 
+   file = g_file_new_for_path (path);
+diff --git a/meson.build b/meson.build
+index e78539c..5624e19 100644
+--- a/meson.build
++++ b/meson.build
+@@ -211,6 +211,7 @@ driver_helper_mapping = {
+     'aes3500' : [ 'aeslib', 'aes3k' ],
+     'aes4000' : [ 'aeslib', 'aes3k' ],
+     'uru4000' : [ 'openssl' ],
++    'egismoc' : [ 'openssl' ],
+     'elanspi' : [ 'udev' ],
+     'virtual_image'          : [ 'virtual' ],
+     'virtual_device'         : [ 'virtual' ],

@@ -1,0 +1,39 @@
+diff --git a/src/auth/Greetd.cpp b/src/auth/Greetd.cpp
+index cabd1fd..92239bc 100644
+--- a/src/auth/Greetd.cpp
++++ b/src/auth/Greetd.cpp
+@@ -342,7 +342,7 @@ void CGreetd::runConversation() {
+                 // can fall through to the next auth message or success. No
+                 // user input is requested for info messages.
+                 dispatchPromptToMainThread(response.authMessage.empty() ? "Authenticate" : response.authMessage, false);
+-                response = postResponse("");
++                response = postInfoResponse();
+                 Log::logger->debug("runConversation: info message acknowledged, continuing conversation");
+                 break;
+             case EAuthMessageType::ERROR: {
+@@ -539,6 +539,13 @@ CGreetd::SResponse CGreetd::postResponse(const std::string& response) {
+     return roundtrip(std::format(R"({{"type":"post_auth_message_response","response":"{}"}})", escapeJson(response)));
+ }
+ 
++CGreetd::SResponse CGreetd::postInfoResponse() {
++    // greetd's SessionConv::info only accepts a null/missing response; an
++    // empty string makes it return PAM_CONV_ERR to the module (pam_fprintd
++    // ignores it today, but other modules such as pam_u2f may not).
++    return roundtrip(R"({"type":"post_auth_message_response","response":null})");
++}
++
+ CGreetd::SResponse CGreetd::startSession(const std::string& command, const std::vector<std::string>& env) {
+     std::string envJson = "[";
+     for (size_t i = 0; i < env.size(); ++i) {
+diff --git a/src/auth/Greetd.hpp b/src/auth/Greetd.hpp
+index 46d7f10..b3f850e 100644
+--- a/src/auth/Greetd.hpp
++++ b/src/auth/Greetd.hpp
+@@ -64,6 +64,7 @@ class CGreetd : public IAuthImplementation {
+     bool      connectToServer();
+     SResponse createSession(const std::string& username);
+     SResponse postResponse(const std::string& response);
++    SResponse postInfoResponse();
+     SResponse startSession(const std::string& command, const std::vector<std::string>& env);
+     SResponse cancelSession();
+     SResponse roundtrip(const std::string& payload);

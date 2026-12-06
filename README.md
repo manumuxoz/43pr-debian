@@ -54,7 +54,7 @@ Captures from the author's real desktop.
 | fastfetch | Animated Debian ASCII header when kitty starts; see [`scripts/debian-ascii/`](scripts/debian-ascii/README.md) |
 | Camera | `scripts/camera.sh` — V4L2 webcam: floating mpv preview (`SUPER+C`), photo (`s`) and recording (`r`) from inside the window |
 | Login screen | **hyprlogin** (greetd greeter forked from hyprlock) + theme sync + fingerprint PAM |
-| Patches | hyprlogin unlock-race fix, libfprint EGIS/`egismoc` build fix |
+| Patches | hyprlogin unlock-race + PAM-info fixes, libfprint `egismoc` + SDCP reconnect/reliability fixes |
 
 ## Debian-specific pieces (why this repo exists)
 
@@ -76,8 +76,11 @@ Captures from the author's real desktop.
 - **hyprlogin** Debian build + unlock-race patch —
   [`docs/hyprlogin.md`](docs/hyprlogin.md) (also available
   [in Spanish](docs/hyprlogin.es.md)).
-- **Fingerprint** (EgisTech `1c7a:0584`) with fprintd + PAM —
-  [`docs/fingerprint.md`](docs/fingerprint.md).
+- **Fingerprint** (EgisTech `1c7a:0587`, also `0584`/`05a5`) with fprintd +
+  PAM — [`docs/fingerprint.md`](docs/fingerprint.md) and
+  `scripts/fingerprint/instalar.sh` (builds the libfprint fork, installs it in
+  `/usr/local`, fixes PAM and the greeter, and diagnoses with
+  `scripts/fingerprint/doctor.sh`).
 - **Thunar** (default file manager, `SUPER+E`) opens kitty from "Abrir
   terminal aquí" and Ranger from "Abrir Ranger aquí"; both actions live in
   `config/Thunar/uca.xml`. `thunar-archive-plugin` + File Roller add
@@ -191,8 +194,8 @@ config/      files that go to ~/.config/ (hypr, waybar, quickshell, 43pr, …)
 local/bin/   helpers that go to ~/.local/bin/ (awww shim, screen-record.sh, Waybar launcher)
 assets/      fonts (Roboto Mono)
 etc/         system files for the greeter (greetd, hyprlogin, PAM)
-patches/     hyprlogin unlock-race fix, libfprint egismoc build fix
-scripts/     greeter utilities + install-power-sudoers.sh + install-zram.sh
+patches/     hyprlogin unlock-race + PAM-info fixes, libfprint egismoc build patch (obsolete at fork HEAD)
+scripts/     greeter utilities + hyprlogin ABI builder, fingerprint installer/doctor, install-power-sudoers.sh, install-zram.sh
 docs/        Debian notes, shim, greeter, fingerprint, hardware and power docs
 tools/       upstream-diff.sh, doctor.sh, power-audit.sh (diagnostics), check-links.py (CI)
 .github/     CI workflow + hardware-report issue template

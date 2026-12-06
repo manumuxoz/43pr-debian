@@ -55,7 +55,7 @@ Capturas del escritorio real del autor.
 | fastfetch | Cabecera Debian ASCII animada al abrir kitty; ver [`scripts/debian-ascii/`](scripts/debian-ascii/README.md) |
 | Cámara | `scripts/camera.sh` — webcam por V4L2: vista previa flotante con mpv (`SUPER+C`), foto (`s`) y grabación (`r`) desde la propia ventana |
 | Pantalla de login | **hyprlogin** (greeter de greetd forkeado de hyprlock) + sincronización de tema + huella por PAM |
-| Parches | fix de carrera en el desbloqueo de hyprlogin, fix de compilación de libfprint (`egismoc`) |
+| Parches | fix de carrera + PAM-info en hyprlogin, fixes de libfprint (`egismoc` + reconexión SDCP y robustez) |
 
 ## Piezas específicas de Debian (por qué existe este repo)
 
@@ -77,8 +77,10 @@ Capturas del escritorio real del autor.
 - **hyprlogin** compilado en Debian + parche de carrera —
   [`docs/hyprlogin.es.md`](docs/hyprlogin.es.md) (versión
   [en inglés](docs/hyprlogin.md)).
-- **Huella** (EgisTech `1c7a:0584`) con fprintd + PAM —
-  [`docs/fingerprint.md`](docs/fingerprint.md).
+- **Huella** (EgisTech `1c7a:0587`, también `0584`/`05a5`) con fprintd + PAM —
+  [`docs/fingerprint.md`](docs/fingerprint.md) y `scripts/fingerprint/instalar.sh`
+  (compila el fork de libfprint, lo instala en `/usr/local`, corrige PAM y el
+  greeter, y diagnostica con `scripts/fingerprint/doctor.sh`).
 - **Thunar** (gestor de archivos predeterminado, `SUPER+E`) abre kitty en
   «Abrir terminal aquí» y Ranger en «Abrir Ranger aquí»; ambas acciones están
   en `config/Thunar/uca.xml`. `thunar-archive-plugin` + File Roller añaden
@@ -192,8 +194,8 @@ config/      archivos que van a ~/.config/ (hypr, waybar, quickshell, 43pr, …)
 local/bin/   helpers que van a ~/.local/bin/ (shim de awww, screen-record.sh, lanzador de Waybar)
 assets/      fuentes (Roboto Mono)
 etc/         archivos de sistema para el greeter (greetd, hyprlogin, PAM)
-patches/     fix de hyprlogin, fix de compilación de libfprint (egismoc)
-scripts/     utilidades del greeter + install-power-sudoers.sh + install-zram.sh
+patches/     fix de hyprlogin (carrera + PAM-info), parche de compilación de libfprint (obsoleto en el HEAD del fork)
+scripts/     utilidades del greeter + constructor ABI de hyprlogin, instalador/diagnóstico de huella, install-power-sudoers.sh, install-zram.sh
 docs/        notas de Debian, shim, greeter, huella, hardware y energía
 tools/       upstream-diff.sh, doctor.sh, power-audit.sh (diagnóstico) y check-links.py (CI)
 .github/     workflow de CI + plantilla de issue de hardware

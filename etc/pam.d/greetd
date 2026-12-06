@@ -1,5 +1,22 @@
 #%PAM-1.0
-auth        [success=end default=ignore]        pam_fprintd.so max-tries=1 timeout=10
+# 43pr-debian: password + fingerprint at the greetd login screen.
+#
+# The greeter (hyprlogin) runs as _greetd, so it cannot verify another user's
+# fprintd device directly: fprintd's Claim("") uses the caller's uid.  The
+# verification therefore happens here, in greetd's root PAM stack, which runs
+# as root and can claim the target user's enrolled prints.
+#
+# IMPORTANT: do not use [success=end ...] here.  "end" is a pam-auth-update
+# macro that only exists in /usr/share/pam-configs/*; in /etc/pam.d libpam
+# rejects it ("expecting jump number") and marks every control on the line as
+# bad, which can reject a correct password.  "sufficient" is the PAM-native
+# equivalent: success=done, everything else ignored.
+#
+# pam_nologin stays first so a fingerprint match cannot bypass /etc/nologin.
+# pam_fprintd then tries one scan; on success the stack ends (no password is
+# available for the keyring), otherwise @include login asks for the password.
+auth        requisite       pam_nologin.so
+auth        sufficient      pam_fprintd.so max-tries=1 timeout=10
 @include login
 
 -auth        optional        pam_gnome_keyring.so

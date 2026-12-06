@@ -41,6 +41,7 @@ git clone https://github.com/AuthenticSm1les/hyprlogin
 cd hyprlogin
 git checkout b11d764
 git apply /path/to/43pr-debian/patches/hyprlogin-0.3.0-unlock-race.patch
+git apply /path/to/43pr-debian/patches/hyprlogin-0.3.0-info-null.patch
 cmake --no-warn-unused-cli -DCMAKE_BUILD_TYPE:STRING=Release -S . -B ./build
 cmake --build ./build --config Release --target hyprlogin -j"$(nproc)"
 sudo install -m755 build/hyprlogin /usr/bin/hyprlogin
@@ -48,6 +49,38 @@ sudo install -m755 build/hyprlogin /usr/bin/hyprlogin
 
 > Upstream is active: if you update it, re-check whether the patch is still
 > needed and, if so, re-apply it (or send it upstream as a PR — it is welcome).
+
+## Debian backports ABI (important)
+
+On trixie-backports, `/usr/bin/Hyprland` 0.55.2 links
+`libhyprutils.so.12` (hyprutils 0.13.1), while the current
+`libhyprutils-dev` 0.14.4 compiles against `.13`. A hyprlogin linked to `.13`
+starts, connects to greetd, and **exits immediately** (`greetd` logs
+`client loop failed: i/o error: Broken pipe`); Hyprland stays alive but the
+login screen has no client. The old binary linked to `.12` works.
+
+Build against the compositor's ABI with the repository script (it installs
+`libhyprutils-dev` 0.13.1 temporarily, builds as your user, verifies the ABI
+and the two patches, installs `/usr/bin/hyprlogin`, and restores the current
+dev package; it does **not** restart greetd):
+
+```bash
+sudo bash scripts/greeter/build-hyprlogin12.sh
+```
+
+Check that both binaries use the same soname and that the patches are present:
+
+```bash
+readelf -d /usr/bin/Hyprland  | grep libhyprutils
+readelf -d /usr/bin/hyprlogin | grep libhyprutils
+strings /usr/bin/hyprlogin | grep -E 'Queuing unlock|response":null'
+```
+
+The fingerprint installer (`scripts/fingerprint/instalar.sh`) preserves an
+already patched hyprlogin that matches the compositor ABI; otherwise it calls
+this script. Rescue if the greeter ever fails: reinstall
+the old known-good binary with
+`sudo install -m755 /home/manu/Proyectos/hyprlogin-instalacion/hyprlogin /usr/bin/hyprlogin`.
 
 ## System files (copies in `etc/`)
 
@@ -67,6 +100,27 @@ would try to authenticate that user and reject every password.
 
 **VT note:** Debian's `getty@tty7` uses the same virtual terminal as greetd,
 hence the explicit `vt = 7` and the warning in the config.
+
+## Fingerprint login
+
+The greeter runs as `_greetd`, so it cannot claim another user's fprintd
+device (fprintd's `Claim("")` means the caller's uid, and claiming another user
+needs root's polkit action). Boot fingerprint therefore goes through
+`pam_fprintd` in greetd's root PAM stack (`/etc/pam.d/greetd`); do not enable
+hyprlogin's native `auth:fingerprint` backend for a different user. The
+installed binary must also include the unlock-race patch, because
+`pam_fprintd` returns before the compositor's `locked` event and the greeter
+would otherwise hang after a successful scan:
+
+```bash
+strings /usr/bin/hyprlogin | grep "Queuing unlock"
+```
+
+`scripts/fingerprint/instalar.sh` builds/preserves the patched binary with the
+compositor's hyprutils ABI and installs the PAM file. The local fork also
+answers greetd's PAM `info` messages with
+`null` (an empty string makes greetd return `PAM_CONV_ERR` to the module).
+See [`fingerprint.md`](fingerprint.md) for the full stack.
 
 ## Troubleshooting: the greeter rejects the correct password
 

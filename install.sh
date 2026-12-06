@@ -201,7 +201,7 @@ Next steps:
   5. Optional pieces:
        Waybar/Lua shim ... docs/waybar-hyprland-lua-shim.md
        hyprlogin greeter . docs/hyprlogin.md
-       fingerprint ....... docs/fingerprint.md
+       fingerprint ....... docs/fingerprint.md (+ scripts/fingerprint/instalar.sh)
        hardware notes .... docs/hardware.md
 
 Rollback: your previous configs (if any) are in:
