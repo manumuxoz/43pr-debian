@@ -9,6 +9,8 @@
 #   - instala el drop-in de fprintd (sin StartLimit, reinicio tras fallo);
 #   - instala la regla udev que mantiene el sensor alimentado;
 #   - instala /etc/pam.d/greetd con pam_fprintd delante del password;
+#   - instala el hook que desbloquea el llavero de GNOME con una contraseña
+#     sellada en el TPM2 (el login por huella no produce PAM_AUTHTOK);
 #   - compila/instala o conserva hyprlogin con el ABI de hyprutils correcto;
 #
 # Uso:
@@ -75,6 +77,7 @@ if [ -z "$TARGET_USER" ]; then
     TARGET_USER="$(stat -c '%U' "$REPO" 2>/dev/null || true)"
 fi
 [ -n "$TARGET_USER" ] && id "$TARGET_USER" >/dev/null 2>&1 || TARGET_USER=root
+TARGET_UID=$(id -u "$TARGET_USER" 2>/dev/null || true)
 
 SUCCESS=0
 cleanup() {
@@ -110,6 +113,15 @@ have_pc gudev-1.0    || need+=(libgudev-1.0-dev)
 have_pc openssl      || need+=(libssl-dev)
 have_pc pixman-1     || need+=(libpixman-1-dev)
 have_pc cairo        || need+=(libcairo2-dev)
+
+# Hook del llavero (se instala más abajo; systemd-creds necesita +TPM2).
+have_cmd python3       || need+=(python3)
+have_cmd gdbus         || need+=(libglib2.0-bin)
+have_cmd systemd-creds || need+=(systemd)
+have_cmd runuser       || need+=(util-linux)
+ls /usr/lib/*/security/pam_exec.so >/dev/null 2>&1 || need+=(libpam-modules)
+ls /usr/lib/*/security/pam_gnome_keyring.so >/dev/null 2>&1 || need+=(libpam-gnome-keyring)
+dpkg -s gnome-keyring >/dev/null 2>&1 || need+=(gnome-keyring)
 
 if ((${#need[@]})); then
     if [ "$DO_APT" -eq 0 ]; then
@@ -214,6 +226,34 @@ done
 info "$(systemctl show fprintd -p ActiveState,Result --value 2>/dev/null | paste -sd' ' -)"
 
 # ---------------------------------------------------------------------------
+# Hook del llavero: la huella no produce PAM_AUTHTOK y pam_gnome_keyring no
+# puede abrir el llavero. El hook lo desbloquea con una contraseña sellada al
+# TPM2; sin credencial simplemente no hace nada y queda el prompt normal.
+# ---------------------------------------------------------------------------
+say "Instalando hook del llavero de GNOME (TPM2)"
+install -Dm755 "$REPO/scripts/fingerprint/keyring-unlock.sh" \
+    /usr/local/libexec/43pr-keyring-unlock
+install -Dm755 "$REPO/scripts/fingerprint/keyring-unlock.py" \
+    /usr/local/libexec/43pr-keyring-unlock.py
+install -Dm755 "$REPO/scripts/fingerprint/keyring-tpm.sh" \
+    /usr/local/bin/43pr-keyring-tpm
+if command -v systemd-creds >/dev/null 2>&1 && systemd-creds --version | grep -q '+TPM2'; then
+    info "systemd-creds con soporte TPM2"
+else
+    warn "systemd-creds sin TPM2: el hook no podrá descifrar el llavero"
+fi
+if [ -c /dev/tpmrm0 ]; then
+    info "TPM2 disponible en /dev/tpmrm0"
+else
+    warn "no hay /dev/tpmrm0: podrás instalar el hook, pero no enrolar el llavero"
+fi
+if dpkg -s gnome-keyring >/dev/null 2>&1; then
+    info "gnome-keyring presente"
+else
+    warn "gnome-keyring no instalado: el hook no tiene llavero que abrir"
+fi
+
+# ---------------------------------------------------------------------------
 # PAM del greeter
 # ---------------------------------------------------------------------------
 say "Instalando /etc/pam.d/greetd (huella + password)"
@@ -223,6 +263,8 @@ if [ -f /etc/pam.d/greetd ]; then
 fi
 install -Dm644 "$REPO/etc/pam.d/greetd" /etc/pam.d/greetd
 grep -q 'pam_fprintd' /etc/pam.d/greetd || die "la PAM instalada no contiene pam_fprintd"
+grep -q '43pr-keyring-unlock' /etc/pam.d/greetd \
+    || warn "la PAM instalada no contiene el hook del llavero"
 
 # ---------------------------------------------------------------------------
 # udev: sensor siempre alimentado (evita reset -> re-enumeración a mitad de
@@ -278,6 +320,11 @@ info "usuario de la sesión: $TARGET_USER"
 info "backup de ficheros previos: $BACKUP"
 info "librería cargada por fprintd: ${LOADED:-<desconocida>}"
 info "PAM greetd: $(grep -c 'pam_fprintd' /etc/pam.d/greetd) línea(s) pam_fprintd"
+if [ -f "/var/lib/43pr/keyring/$TARGET_UID.cred" ]; then
+    info "llavero: credencial TPM presente"
+else
+    info "llavero: sin credencial TPM (se pedirá la contraseña tras la huella)"
+fi
 if command -v hyprlogin >/dev/null 2>&1; then
     if strings /usr/bin/hyprlogin | grep 'Queuing unlock' >/dev/null; then
         info "hyprlogin: con parche de desbloqueo"
@@ -291,6 +338,11 @@ echo "SIGUIENTE PASO (como $TARGET_USER, sin sudo):"
 echo "  fprintd-enroll -f right-index-finger   # ~20 toques en el sensor"
 echo "  fprintd-list \"$TARGET_USER\""
 echo "  fprintd-verify"
+echo
+echo "Llavero de GNOME tras la huella (desde una terminal de tu sesión):"
+echo "  sudo 43pr-keyring-tpm enroll --user \"$TARGET_USER\""
+echo "  sudo 43pr-keyring-tpm verify --user \"$TARGET_USER\""
+echo "  (enroll pide la contraseña del llavero Login; mejor si es distinta de login/sudo)"
 echo
 echo "Después: bloquea con hyprlock (SUPER+SHIFT+Tab) y desbloquea con la huella."
 echo "El login por huella se aplica al siguiente cierre de sesión o reinicio."

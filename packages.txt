@@ -73,6 +73,10 @@ sudo apt install --no-install-recommends ranger file less python3-chardet python
 # ---------------------------------------------------------------------------
 sudo apt install greetd          # 0.10.3-4
 sudo apt install fprintd libpam-fprintd   # see docs/fingerprint.md
+# Llavero de GNOME tras la huella: el hook usa python3, gdbus
+# (libglib2.0-bin), systemd-creds (systemd), runuser (util-linux) y pam_exec
+# (libpam-modules). gnome-keyring/libpam-gnome-keyring aportan el llavero.
+sudo apt install gnome-keyring libpam-gnome-keyring libglib2.0-bin
 
 # To rebuild the libfprint egismoc fork (optional; the installer does it):
 # sudo apt install build-essential meson ninja-build libssl-dev libglib2.0-dev \

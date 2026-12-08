@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Fingerprint login now unlocks the GNOME **Login** keyring instead of asking
+  for the account password after the first secret request. The keyring
+  password is sealed to the TPM2 with
+  `systemd-creds --with-key=tpm2 --tpm2-pcrs=7` in the root-only
+  `/var/lib/43pr/keyring/<uid>.cred`; a `pam_exec` session hook in
+  `/etc/pam.d/greetd` decrypts it and sends it to gnome-keyring as the user
+  before Hyprland starts. If the TPM cannot unseal (Secure Boot/TPM changed,
+  credential removed) or the password changed, the hook logs the reason, does
+  not block the session, and the normal keyring prompt remains. The hook
+  has timeouts, refuses empty passwords, retries only transient errors and
+  checks the peer (systemd/gnome-keyring) before sending anything. Managed
+  with `43pr-keyring-tpm enroll`, `verify`, `status`, `remove` and `doctor`;
+  see `docs/fingerprint.md`. A keyring password distinct from login/sudo is
+  recommended. This is independent of libfprint/fprintd: a fingerprint match
+  never produces a PAM password.
 - `SUPER+ALT+1…0` sends every window on the current workspace to workspace
   1–10, and `SUPER+ALT+S` sends them to the scratchpad (`special:scratch`).
   Windows are moved by object through `hl.dsp.window.move`, so background

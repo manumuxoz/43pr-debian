@@ -79,7 +79,8 @@ Captures from the author's real desktop.
 - **Fingerprint** (EgisTech `1c7a:0587`, also `0584`/`05a5`) with fprintd +
   PAM — [`docs/fingerprint.md`](docs/fingerprint.md) and
   `scripts/fingerprint/instalar.sh` (builds the libfprint fork, installs it in
-  `/usr/local`, fixes PAM and the greeter, and diagnoses with
+  `/usr/local`, fixes PAM and the greeter, seals the GNOME Keyring password to
+  the TPM2 so the keyring opens after a fingerprint login, and diagnoses with
   `scripts/fingerprint/doctor.sh`).
 - **Thunar** (default file manager, `SUPER+E`) opens kitty from "Abrir
   terminal aquí" and Ranger from "Abrir Ranger aquí"; both actions live in

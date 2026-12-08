@@ -24,3 +24,11 @@ auth        sufficient      pam_fprintd.so max-tries=1 timeout=10
 
 -session     optional        pam_gnome_keyring.so auto_start
 -session     optional        pam_kwallet5.so auto_start
+
+# 43pr-debian: la huella no produce PAM_AUTHTOK, así que pam_gnome_keyring no
+# puede abrir el llavero. El hook descifra la contraseña sellada en el TPM2
+# (gestionada con 43pr-keyring-tpm) y la envía al daemon como el usuario. Va
+# después de pam_gnome_keyring auto_start, cuando el socket ya existe. Si no
+# hay credencial o el TPM falla, el hook no bloquea el login y queda el prompt
+# normal del llavero.
+-session     optional        pam_exec.so quiet type=open_session /usr/bin/timeout -k 2 10 /usr/local/libexec/43pr-keyring-unlock

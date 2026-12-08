@@ -155,6 +155,75 @@ else
     warn "hyprlock no instalado"
 fi
 
+section "Llavero de GNOME tras la huella"
+helper=/usr/local/libexec/43pr-keyring-unlock
+if [ -x "$helper" ]; then
+    howner="$(stat -c '%U' "$helper" 2>/dev/null || true)"
+    hmode="$(stat -c '%a' "$helper" 2>/dev/null || true)"
+    if [ "$howner" = "root" ] && [ -n "$hmode" ] && (( (8#$hmode & 8#022) == 0 )); then
+        pass "hook instalado y root-only: $helper"
+    else
+        fail "hook no es root-only: $helper"
+    fi
+else
+    warn "falta el hook $helper; ejecuta scripts/fingerprint/instalar.sh"
+fi
+if grep -q '43pr-keyring-unlock' /etc/pam.d/greetd 2>/dev/null; then
+    pass "/etc/pam.d/greetd llama al hook del llavero"
+else
+    warn "el hook no está en /etc/pam.d/greetd; ejecuta scripts/fingerprint/instalar.sh"
+fi
+if ls /usr/lib/*/security/pam_gnome_keyring.so >/dev/null 2>&1; then
+    pass "pam_gnome_keyring.so presente"
+else
+    fail "falta libpam-gnome-keyring (pam_gnome_keyring.so)"
+fi
+if ls /usr/lib/*/security/pam_exec.so >/dev/null 2>&1; then
+    pass "pam_exec.so presente"
+else
+    fail "falta libpam-modules (pam_exec.so)"
+fi
+tool=/usr/local/libexec/43pr-keyring-unlock.py
+if [ -x "$tool" ]; then
+    towner="$(stat -c '%U' "$tool" 2>/dev/null || true)"
+    tmode="$(stat -c '%a' "$tool" 2>/dev/null || true)"
+    if [ "$towner" = "root" ] && [ -n "$tmode" ] && (( (8#$tmode & 8#022) == 0 )); then
+        pass "herramienta Python del hook presente y root-only"
+    else
+        fail "herramienta Python no root-only: $tool"
+    fi
+else
+    warn "falta /usr/local/libexec/43pr-keyring-unlock.py; ejecuta scripts/fingerprint/instalar.sh"
+fi
+if [ -c /dev/tpmrm0 ]; then
+    pass "TPM2 presente (/dev/tpmrm0)"
+else
+    warn "no hay /dev/tpmrm0; el llavero no se podrá desbloquear con TPM"
+fi
+if command -v systemd-creds >/dev/null 2>&1 && systemd-creds --version 2>/dev/null | grep -q '+TPM2'; then
+    pass "systemd-creds con soporte TPM2"
+else
+    warn "systemd-creds sin TPM2"
+fi
+if command -v 43pr-keyring-tpm >/dev/null 2>&1; then
+    pass "43pr-keyring-tpm instalado (sudo 43pr-keyring-tpm status)"
+else
+    warn "43pr-keyring-tpm no instalado; no podrás enrolar el llavero desde el comando"
+fi
+if command -v gdbus >/dev/null 2>&1; then
+    locked="$(timeout 2 gdbus call --session --dest org.freedesktop.secrets \
+        --object-path /org/freedesktop/secrets/collection/login \
+        --method org.freedesktop.DBus.Properties.Get \
+        org.freedesktop.Secret.Collection Locked 2>/dev/null || true)"
+    case "$locked" in
+        *"true"*)  warn "el llavero login está bloqueado ahora; tras un login con huella revisa: sudo journalctl -t 43pr-keyring -b" ;;
+        *"false"*) pass "el llavero login está desbloqueado" ;;
+        *)         warn "no pude consultar el estado del llavero (¿sesión gráfica?)" ;;
+    esac
+else
+    warn "gdbus no disponible; no puedo consultar el estado del llavero"
+fi
+
 section "Autosuspend del sensor"
 if grep -q '1C7Ap0587\|1C7Ap0584' /usr/lib/udev/hwdb.d/*.hwdb 2>/dev/null; then
     pass "el sensor está en la lista de autosuspend de libfprint/udev"

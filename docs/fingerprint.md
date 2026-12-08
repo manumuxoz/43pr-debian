@@ -17,6 +17,11 @@ Three independent layers must all be right:
    natively as your user; the greetd greeter cannot (it runs as `_greetd`), so
    it uses `pam_fprintd` in greetd's root PAM stack.
 
+Separate from those three: after a successful fingerprint login, the **GNOME
+Keyring** can still ask for the account password because PAM never received
+one. That is expected and not a libfprint failure; see
+[El llavero de GNOME tras la huella](#el-llavero-de-gnome-tras-la-huella-tpm2).
+
 ## What "it turns itself off" actually is
 
 Each of these produces the same user-visible symptom ("Fingerprint auth
@@ -180,7 +185,9 @@ It:
   `/usr/local/...`;
 - installs the fprintd drop-in (no systemd start-rate-limit, restart on crash);
 - installs the udev rule that keeps the sensor powered;
-- installs `/etc/pam.d/greetd` (fingerprint first, `pam_nologin` preserved);
+- installs `/etc/pam.d/greetd` (fingerprint first, `pam_nologin` preserved)
+  and the GNOME Keyring TPM2 hook (no credential until you run
+  `43pr-keyring-tpm enroll`);
 - builds or preserves hyprlogin with the correct hyprutils ABI
   (`scripts/greeter/build-hyprlogin12.sh` on trixie-backports);
 - prints the enrollment command.
@@ -204,6 +211,11 @@ strings /usr/local/lib/x86_64-linux-gnu/libfprint-2.so.2.0.0 | grep BN_bn2binpad
 # greeter + PAM
 strings /usr/bin/hyprlogin | grep "Queuing unlock"
 grep -n 'pam_fprintd\|pam_nologin' /etc/pam.d/greetd
+grep -n '43pr-keyring-unlock' /etc/pam.d/greetd
+
+# llavero TPM (status no pide contraseña; verify sí prueba el secreto)
+sudo 43pr-keyring-tpm status --user "$USER"
+sudo 43pr-keyring-tpm verify --user "$USER"
 
 # whole diagnostic (read-only, no root)
 bash scripts/fingerprint/doctor.sh
@@ -218,6 +230,10 @@ Functional acceptance test:
 3. Suspend/resume, then verify again.
 4. Lock with `hyprlock` (`SUPER+SHIFT+Tab`), unlock with the fingerprint.
 5. Log out and use the sensor at the greeter.
+6. Within that fingerprint session, open an app that reads a saved secret
+   (NetworkManager/nm-applet, Nextcloud…): the GNOME Keyring prompt must not
+   appear. If it does, check `sudo journalctl -t 43pr-keyring -b` and
+   `sudo 43pr-keyring-tpm verify`.
 
 ## Manual install (without the script)
 
@@ -294,7 +310,13 @@ session.
 auth        requisite       pam_nologin.so
 auth        sufficient      pam_fprintd.so max-tries=1 timeout=10
 @include login
-...
+
+-auth        optional        pam_gnome_keyring.so
+-auth        optional        pam_kwallet5.so
+
+-session     optional        pam_gnome_keyring.so auto_start
+-session     optional        pam_kwallet5.so auto_start
+-session     optional        pam_exec.so quiet type=open_session /usr/bin/timeout -k 2 10 /usr/local/libexec/43pr-keyring-unlock
 ```
 
 - `pam_nologin` stays first so a fingerprint cannot bypass `/etc/nologin`.
@@ -304,7 +326,8 @@ auth        sufficient      pam_fprintd.so max-tries=1 timeout=10
   (password). `max-tries` and `timeout` are tunable; a longer timeout delays the
   password prompt by the same amount.
 - Fingerprint success skips `pam_unix`, so the GNOME Keyring/KWallet is not
-  unlocked by the password. This is a known PAM limitation.
+  unlocked by the password. This is a known PAM limitation; the repo solves it
+  for GNOME Keyring with the TPM2 hook described below.
 - Keeping `/etc/pam.d/greetd` modified makes dpkg prompt on a `greetd` package
   upgrade; choose "keep current". The original is backed up in
   `/var/backups/43pr-fingerprint/<stamp>/greetd.pam`.
@@ -324,6 +347,124 @@ type the password during that window, hyprlogin queues it and sends it when
 `pam_unix` asks; pressing Enter does not shortcut the scan. The local hyprlogin
 fork also answers PAM `info` messages with `response:null` (greetd's protocol);
 an empty string makes greetd return `PAM_CONV_ERR` to the module.
+
+## El llavero de GNOME tras la huella (TPM2)
+
+Síntoma: entras con la huella y, al poco de aparecer Hyprland, la primera
+aplicación que pide un secreto (Wi-Fi, Nextcloud, un navegador…) abre el
+diálogo **"Desbloquear el llavero de inicio de sesión"**. Con contraseña no
+aparece.
+
+Causa: `pam_fprintd` autentica, pero no produce `PAM_AUTHTOK`.
+`pam_gnome_keyring` solo puede abrir `login.keyring` con la contraseña; una
+huella es un sí/no y no se puede convertir en la clave del llavero. No es un
+fallo de libfprint ni de fprintd: pasa en cualquier distro y con cualquier
+método sin contraseña (huella, cara, FIDO2, autologin).
+
+La solución del repo tiene dos piezas:
+
+1. `43pr-keyring-tpm enroll` sella la contraseña del llavero con
+   `systemd-creds --with-key=tpm2 --tpm2-pcrs=7` en
+   `/var/lib/43pr/keyring/<uid>.cred` (`root:root 0600`). El secreto no se
+   guarda en claro; solo el TPM del equipo con el mismo estado de Secure Boot
+   puede descifrarlo.
+2. `/usr/local/libexec/43pr-keyring-unlock`, invocado desde
+   `/etc/pam.d/greetd` con
+   `pam_exec ... type=open_session /usr/bin/timeout -k 2 10 ...`, descifra el
+   credencial y envía la contraseña al socket de control de gnome-keyring
+   **como el usuario**. Corre después de `pam_gnome_keyring.so auto_start` y
+   antes de que se ejecute Hyprland, así que cuando las aplicaciones piden
+   secretos el llavero ya está abierto. El hook llama a
+   `gnome-keyring-daemon --start` para enganchar el daemon que activa systemd
+   (`gnome-keyring-daemon.socket`) o PAM.
+
+Si el TPM no descifra (Secure Boot/TPM cambiados, credencial borrada) o la
+contraseña del llavero ya no es válida, el hook registra el fallo, sale sin
+bloquear la sesión y deja el prompt normal del llavero. Tiene timeouts propios
+(5 s para el TPM, 6 s para el cliente) y la línea PAM lo envuelve en
+`timeout -k 2 10`; el peor caso añade unos segundos, no cuelga el login.
+
+Instalación (el hook se instala con el resto de la pila; el sellado se hace
+aparte porque pide la contraseña):
+
+```bash
+sudo bash scripts/fingerprint/instalar.sh
+# desde una terminal de tu sesión Hyprland, para que el llavero sea accesible:
+sudo 43pr-keyring-tpm enroll --user "$USER"
+sudo 43pr-keyring-tpm verify --user "$USER"
+```
+
+`enroll` pide dos veces la contraseña que abre el llavero **Login**; si hay
+sesión gráfica, la verifica contra el llavero antes de guardar nada, y la
+sella. Si no hay sesión, avisa y sella sin verificar (por eso conviene
+ejecutarlo desde Hyprland). `verify` descifra el credencial guardado y
+comprueba que el llavero lo acepta, sin volver a escribir la contraseña. Si no
+existe el llavero Login, `enroll` no lo crea:
+créalo primero en **Contraseñas y claves** (Seahorse) y desbloquéalo. Si no
+sabes cuál es su contraseña, cámbiala ahí mismo y usa la nueva.
+
+**Recomendado:** pon al llavero una contraseña **distinta** de la de login y
+de `sudo` antes de ejecutar `enroll`. Así, si alguien con tu misma cuenta
+captura el secreto del socket del llavero, no obtiene tu contraseña de
+`sudo`/login. El hook funciona igual con una contraseña distinta (también en
+el login con contraseña: `pam_gnome_keyring` falla y el hook abre el llavero
+con la del TPM).
+
+Comprobaciones:
+
+```bash
+sudo 43pr-keyring-tpm status --user "$USER"
+sudo journalctl -t 43pr-keyring -b --no-pager
+sudo 43pr-keyring-tpm doctor --user "$USER"
+```
+
+`scripts/fingerprint/doctor.sh` comprueba hook, PAM y TPM, pero no puede leer
+el credencial como usuario normal; para eso está `43pr-keyring-tpm status`.
+
+### Seguridad y limitaciones
+
+- **PCR 7 es el estado de Secure Boot.** Actualizar el kernel no cambia el
+  sellado; cambiar Secure Boot, la BIOS o las claves sí. En ese caso `enroll`
+  otra vez (el prompt normal sigue funcionando mientras tanto).
+- El secreto está cifrado en disco, pero **root puede descifrarlo**: el hook
+  corre como root y el TPM no distingue "root legítimo" de "root atacante".
+  Protege sobre todo ante un disco robado sin el TPM; si se roban el portátil
+  entero, un sistema firmado con Secure Boot podría desellar. Si tu raíz no
+  está cifrada, para esa amenaza hace falta cifrado de disco.
+- El hook entrega la contraseña al daemon de **tu usuario**. Comprueba que el
+  peer sea `systemd --user` (socket activation) o `gnome-keyring-daemon`, y
+  oculta su stdin con `PR_SET_DUMPABLE=0`, pero si alguien ejecuta código como
+  tu usuario y controla ese socket, puede intentar capturarla. Por eso lo
+  importante es la contraseña distinta de login/sudo del apartado anterior; el
+  TPM no puede proteger contra un usuario local comprometido.
+- El daemon de gnome-keyring lo suele activar `gnome-keyring-daemon.socket`
+  (systemd --user). El hook hace `--start` para inicializarlo; si no hay bus o
+  socket, no envía nada y deja el prompt normal. No se enmascaran las unidades
+  de systemd.
+- `pam_exec` hereda el entorno PAM. El hook arranca con `bash -p`, limpia
+  `BASH_ENV`/`LD_*` y usa rutas absolutas, pero `LD_PRELOAD` lo procesaría el
+  loader antes de la primera línea del script. No añadas `user_readenv=1` a la
+  PAM del greeter ni permitas que el entorno del greeter venga del usuario.
+- Si cambias la contraseña de login **o** la del llavero, el secreto guardado
+  queda obsoleto: `verify` fallará y volverá el prompt. Ejecuta `enroll` de
+  nuevo.
+- El hook solo se ejecuta en la sesión de `greetd`. En TTY, SSH o `sudo` el
+  llavero no se desbloquea con TPM; sigue pidiendo la contraseña.
+- Solo cubre GNOME Keyring. KWallet tiene el mismo problema y necesitaría su
+  propio mecanismo.
+- Si no quieres TPM: poner contraseña vacía al llavero evita el prompt, pero
+  los secretos quedan sin cifrar en disco. En una raíz sin LUKS no es
+  recomendable.
+
+Revertir solo el llavero:
+
+```bash
+sudo 43pr-keyring-tpm remove --user "$USER"
+sudo rm -f /usr/local/libexec/43pr-keyring-unlock \
+             /usr/local/libexec/43pr-keyring-unlock.py \
+             /usr/local/bin/43pr-keyring-tpm
+# restaura /etc/pam.d/greetd desde /var/backups/43pr-fingerprint/<stamp>/
+```
 
 ## Troubleshooting
 
@@ -346,6 +487,7 @@ bash scripts/fingerprint/doctor.sh
 | Greeter hangs after a successful scan | hyprlogin without the unlock-race patch; rebuild with `scripts/fingerprint/instalar.sh`. |
 | `Device was already claimed` | Another client (hyprlock/sudo/greeter) holds the claim. Close it, wait, or `sudo systemctl restart fprintd`. |
 | Fingerprint dead after suspend | Restart fprintd or unlock with the password and re-lock; hyprlock 0.9.6 does not re-claim around suspend. |
+| Tras entrar con huella, el llavero de GNOME pide la contraseña | PAM no recibe contraseña con la huella. Comprueba `sudo 43pr-keyring-tpm status`; si falta el credencial, `sudo 43pr-keyring-tpm enroll`; si cambió Secure Boot o la contraseña, vuelve a enrolar. Mira `sudo journalctl -t 43pr-keyring -b`. |
 
 Do not run `fprintd` manually with `-t` while debugging the system daemon: the
 manual daemon uses `/tmp/.libfprint` for the SDCP claim, so it silently
@@ -356,6 +498,10 @@ before going back to the system service.
 ## Revert
 
 ```bash
+sudo 43pr-keyring-tpm remove --user <usuario> 2>/dev/null || true
+sudo rm -f /usr/local/libexec/43pr-keyring-unlock \
+             /usr/local/libexec/43pr-keyring-unlock.py \
+             /usr/local/bin/43pr-keyring-tpm
 sudo rm -f /usr/local/lib/x86_64-linux-gnu/libfprint-2.so.2*
 sudo ldconfig
 sudo rm -f /etc/systemd/system/fprintd.service.d/10-43pr.conf

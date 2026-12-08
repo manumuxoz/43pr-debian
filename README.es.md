@@ -80,7 +80,9 @@ Capturas del escritorio real del autor.
 - **Huella** (EgisTech `1c7a:0587`, también `0584`/`05a5`) con fprintd + PAM —
   [`docs/fingerprint.md`](docs/fingerprint.md) y `scripts/fingerprint/instalar.sh`
   (compila el fork de libfprint, lo instala en `/usr/local`, corrige PAM y el
-  greeter, y diagnostica con `scripts/fingerprint/doctor.sh`).
+  greeter, sella la contraseña del llavero de GNOME en el TPM2 para que se abra
+  tras el login por huella, y diagnostica con
+  `scripts/fingerprint/doctor.sh`).
 - **Thunar** (gestor de archivos predeterminado, `SUPER+E`) abre kitty en
   «Abrir terminal aquí» y Ranger en «Abrir Ranger aquí»; ambas acciones están
   en `config/Thunar/uca.xml`. `thunar-archive-plugin` + File Roller añaden
