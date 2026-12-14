@@ -254,6 +254,7 @@ Item {
         id: settingsFile
         path: page.stateDir + "/updates.json"
         blockLoading: true
+        printErrors: false
     }
 
     Process {

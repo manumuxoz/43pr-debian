@@ -86,11 +86,13 @@ Item {
         id: displayFile
         path: page.stateDir + "/display.json"
         blockLoading: true
+        printErrors: false
     }
 
     FileView {
         id: displayLua
         path: page.stateDir + "/display.lua"
+        printErrors: false
     }
 
     function loadState() {

@@ -437,7 +437,7 @@ Scope {
         if (!pinned && !windowPinned) preview = false   // unpinned: end the preview too
         hideTimer.restart()
     }
-    function closeAll() { preview = false; pinned = false; windowPinned = false; settingsOpen = false; dragging = false; showing = false }
+    function closeAll() { preview = false; pinned = false; windowPinned = false; dragging = false; showing = false }
 
     onShowingChanged: {
         if (showing) {

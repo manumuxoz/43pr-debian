@@ -841,7 +841,10 @@ Item {
     }
 
     function validLayoutPair(layout, variant) {
-        return validPairs[layout + "|" + (variant || "")] === true
+        // `hyprctl devices -j` reports an empty xkb variant as "[[EMPTY]]".
+        const v = (variant === "[[EMPTY]]" || variant === "<none>" || variant === "none")
+                ? "" : (variant || "")
+        return validPairs[layout + "|" + v] === true
     }
 
     // If a saved or live layout/variant combination doesn't exist in the xkb rules (for

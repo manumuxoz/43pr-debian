@@ -922,7 +922,6 @@ PanelWindow {
                         opacity: main.shadowOpacity
                         layer.enabled: true
                         layer.effect: MultiEffect { brightness: -1 }
-                        transform: Shear { xFactor: main.vertical ? 0 : main.skewFactor; yFactor: main.vertical ? main.skewFactor : 0 }
                     }
 
                     Text {
@@ -931,7 +930,6 @@ PanelWindow {
                         color: configs.border_color
                         anchors.centerIn: parent
                         font.pixelSize: 16 * main.ui
-                        transform: Shear { xFactor: main.vertical ? 0 : main.skewFactor; yFactor: main.vertical ? main.skewFactor : 0 }
                     }
                     Item {
                         id: frame
@@ -939,7 +937,6 @@ PanelWindow {
                         clip: true
                         layer.enabled: main.parallax > 0
                         layer.smooth: true
-                        transform: Shear { xFactor: main.vertical ? 0 : main.skewFactor; yFactor: main.vertical ? main.skewFactor : 0 }
 
                         // -1 .. 1 : where this tile sits relative to the screen center
                         readonly property real offset: Math.max(-1, Math.min(1,
@@ -1013,7 +1010,6 @@ PanelWindow {
                         opacity: 0.3
                         border.width: 1
                         border.color: "white"
-                        transform: Shear { xFactor: main.vertical ? 0 : main.skewFactor; yFactor: main.vertical ? main.skewFactor : 0 }
                     }
 
                     MouseArea {

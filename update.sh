@@ -320,6 +320,7 @@ fi
 if [[ $RESTART_SHELL -eq 1 ]]; then
     if pgrep -x qs >/dev/null 2>&1; then
         say "Restarting Quickshell..."
+        "$HOME/.local/bin/qs-cleanup.sh" 2>/dev/null || true
         pkill -x qs || true
         sleep 1
         setsid -f env QSG_RENDER_LOOP=basic qs >/dev/null 2>&1 || true
