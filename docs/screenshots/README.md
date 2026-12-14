@@ -6,7 +6,6 @@ Captures of this setup, linked from the main READMEs:
 - `wofi.jpg` — wofi launcher
 - `quickshell.jpg` — Quickshell settings window (`SUPER+I`)
 - `wallpapers.jpg` — `SUPER+W` wallpaper picker (hyprquickpaper)
-- `notas.jpg` — notepad window (`SUPER+N`)
 - `escritorios.jpg` — workspace switcher
 - `fastfetch-kitty.jpg` — fastfetch in kitty
 

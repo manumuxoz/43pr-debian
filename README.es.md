@@ -1,5 +1,7 @@
 # 43PR dotfiles para Debian 13 (trixie)
 
+> **Estado (2026-12-14):** el escritorio activo es el shell Quickshell upstream; Waybar/wofi/hyprlock quedan solo como fallback. El panel de Ajustes es el del upstream. Ver `docs/debian-adaptations.md` §22.
+
 [![Licencia: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Debian 13](https://img.shields.io/badge/Debian-13-A81D33?logo=debian&logoColor=white)](packages.txt)
 [![Hyprland 0.55](https://img.shields.io/badge/Hyprland-0.55-58E1FF?logo=hyprland&logoColor=black)](#contenido)
@@ -35,9 +37,9 @@ Capturas del escritorio real del autor.
 |---|---|
 | ![lanzador wofi](docs/screenshots/wofi.jpg) | ![ventana de ajustes de Quickshell](docs/screenshots/quickshell.jpg) |
 
-| Selector de fondos (`SUPER+W`) | Notas (`SUPER+N`) |
-|---|---|
-| ![selector de fondos hyprquickpaper](docs/screenshots/wallpapers.jpg) | ![ventana de notas](docs/screenshots/notas.jpg) |
+| Selector de fondos (`SUPER+W`) |
+|---|
+| ![selector de fondos hyprquickpaper](docs/screenshots/wallpapers.jpg) |
 
 | Cambiador de escritorios | fastfetch en kitty |
 |---|---|

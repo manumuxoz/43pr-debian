@@ -1,5 +1,7 @@
 # 43PR dotfiles for Debian 13 (trixie)
 
+> **Estado (2026-12-14):** el escritorio activo es el shell Quickshell upstream; Waybar/wofi/hyprlock quedan solo como fallback. El panel de Settings es el del upstream. Ver `docs/debian-adaptations.md` §22.
+
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Debian 13](https://img.shields.io/badge/Debian-13-A81D33?logo=debian&logoColor=white)](packages.txt)
 [![Hyprland 0.55](https://img.shields.io/badge/Hyprland-0.55-58E1FF?logo=hyprland&logoColor=black)](#whats-inside)
@@ -34,9 +36,9 @@ Captures from the author's real desktop.
 |---|---|
 | ![wofi launcher](docs/screenshots/wofi.jpg) | ![Quickshell settings window](docs/screenshots/quickshell.jpg) |
 
-| Wallpaper picker (`SUPER+W`) | Notepad (`SUPER+N`) |
-|---|---|
-| ![hyprquickpaper wallpaper picker](docs/screenshots/wallpapers.jpg) | ![Notepad window](docs/screenshots/notas.jpg) |
+| Wallpaper picker (`SUPER+W`) |
+|---|
+| ![hyprquickpaper wallpaper picker](docs/screenshots/wallpapers.jpg) |
 
 | Workspace switcher | fastfetch in kitty |
 |---|---|
@@ -178,13 +180,12 @@ are not used by `uninstall.sh`.
 
 See [`config/hypr/SHORTCUTS.md`](config/hypr/SHORTCUTS.md). Highlights:
 `SUPER+W` wallpaper picker, `SUPER+ALT+W` random wallpaper, `SUPER+I`
-Quickshell settings, `SUPER+N` notepad, `SUPER+SHIFT+T` todo list,
+Quickshell settings, `SUPER+SHIFT+T` todo list,
 `SUPER+SHIFT+N` notification panel, `SUPER+SHIFT+M` media panel,
 `SUPER+SHIFT+E` power menu, `SUPER+R` screen recording, `SUPER+C` webcam
 preview, `SUPER+O` opacity menu (focused window by default, or all windows),
 `SUPER+SHIFT+O` cycles the focused window's opacity, `SUPER+SHIFT+D` theme
-toggle, `SUPER+SHIFT+W` toggle Waybar. The Waybar battery icon opens
-Settings → Power.
+toggle, `SUPER+SHIFT+W` toggles the Quickshell bar.
 Everything else is upstream 43PR (vim-style focus, scratchpad, screenshots to
 `~/Imágenes/Capturas de pantalla`, media keys…).
 

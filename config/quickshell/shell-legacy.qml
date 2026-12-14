@@ -1,6 +1,6 @@
 import Quickshell
 
-// config/quickshell/shell.qml
+// config/quickshell/shell-legacy.qml
 // Entry point. Quickshell always loads this file first.
 // Everything visible lives in its own component file next to this one;
 // this file just mounts them under one ShellRoot.
@@ -12,9 +12,6 @@ ShellRoot {
     LegacyRecorderOSD {}
     LegacyNotifications {}
     LegacySettingsWindow {}
-    PowerAgent {}
-    NotepadWindow {}
     LegacyTodo {}
     LegacyPowerMenu {}
-    SettingsCornerTrigger {}
 }

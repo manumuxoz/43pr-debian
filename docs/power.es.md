@@ -34,9 +34,11 @@ y EPP `balance_performance`, que sigue subiendo al turbo máximo cuando hace
 falta. Turbo Boost es el interruptor de hardware independiente de arriba.
 
 El límite de carga y la elección de Turbo se guardan en
-`~/.config/quickshell/state/power.json`. `PowerAgent` (un componente pequeño de
-Quickshell) los vuelve a aplicar al iniciar el shell y escribe las muestras de
-salud cada seis horas aunque nunca se abra la página.
+`~/.config/quickshell/state/power.json`. El nuevo panel upstream ya no incluye
+la página Power ni `PowerAgent`, así que estos valores no se reaplican
+automáticamente al iniciar el shell; el hardware conserva los valores actuales
+hasta que se cambien. La antigua página Power solo queda en el fallback legacy
+(`gui-switch.sh legacy`).
 
 ### Configuración privilegiada (una sola vez)
 

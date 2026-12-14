@@ -172,7 +172,7 @@ done
 
 section "IPC de Quickshell"
 if pgrep -x qs >/dev/null 2>&1; then
-    for target in screenshot settings notepad todo powermenu mediaosd notifications; do
+    for target in screenshot settings todo powermenu mediaosd notifications launcher lock sidepanel bar; do
         # Una función inexistente distingue "target existe" (Function not found)
         # de "target no registrado" (Target not found) sin abrir ninguna UI.
         reply="$(qs ipc call "$target" __doctor__ 2>&1 || true)"

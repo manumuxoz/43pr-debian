@@ -333,8 +333,6 @@ bind(mainMod .. " + ALT + E", hl.dsp.exec_cmd("kitty ranger"),
 -- Port widgets and utilities.
 bind(mainMod .. " + C", hl.dsp.exec_cmd(home .. "/.config/hypr/scripts/camera.sh"),
         { description = "Camera preview (toggle)" })
-bind(mainMod .. " + N", hl.dsp.exec_cmd("qs ipc call notepad toggle"),
-        { description = "Notepad" })
 bind(mainMod .. " + SHIFT + N", hl.dsp.exec_cmd("qs ipc call notifications toggle"),
         { description = "Notification panel" })
 bind(mainMod .. " + SHIFT + T", hl.dsp.exec_cmd("qs ipc call todo toggle"),

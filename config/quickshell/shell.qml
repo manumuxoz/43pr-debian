@@ -42,6 +42,4 @@ ShellRoot {
     CursorTrail {}
     AppLauncher {}
 
-    // Port-only extra; not part of the upstream Settings panel.
-    NotepadWindow {}
 }

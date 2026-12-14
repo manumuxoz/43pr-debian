@@ -249,6 +249,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- `PowerAgent.qml`, `SettingsCornerTrigger.qml` and `NotepadWindow.qml` were
+  removed from both the new Quickshell shell and the legacy fallback; the
+  `SUPER+N` notepad bind is gone too. See
+  `docs/debian-adaptations.md` §22. The new Settings panel is the upstream one
+  (no Debian Power/Monitors/Configs pages or CPU MODE).
 - The wlogout power menu and its `SUPER+ºª` bind were removed. The Quickshell
   PowerMenu (`SUPER+SHIFT+E`, the Waybar power icon and the top-right hot
   corner) remains as the single power/lock menu. This also drops the

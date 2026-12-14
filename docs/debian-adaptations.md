@@ -277,3 +277,34 @@ the repo, not in ad-hoc scripts:
   background. "Extract Here" creates a containing folder and may overwrite
   existing files; "Extract To..." opens the extraction dialog. Restart Thunar
   (`thunar -q`) after changing the plugin or its translations.
+
+## 22. New Quickshell shell, pure upstream Settings and removed Debian widgets
+
+Since 2026-12-14 the active desktop is the upstream Quickshell shell:
+
+- `config/quickshell/shell.qml` mounts the upstream bar, launcher, side panel,
+  settings, OSDs, lock, color picker, notes and display guard.
+- `config/quickshell/shell-legacy.qml` is the emergency fallback (old flat QML
+  plus Waybar). Switch with `~/.local/bin/gui-switch.sh legacy|new`.
+- The **Settings panel is the upstream one**: System, Audio, Display, Keybinds,
+  Themes, Bar, Appearance, Side Panel, Launcher, Widgets, Input, Network,
+  Bluetooth, Storage and Updates. The Debian Power, Monitors and Configs pages
+  and the CPU MODE selector are **not** part of the new panel.
+- **Removed from the new shell and from the legacy fallback:**
+  `PowerAgent.qml`, `SettingsCornerTrigger.qml` and `NotepadWindow.qml`. The
+  files were deleted, the `SUPER+N` notepad bind was removed, and the old
+  `~/.local/share/quickshell-notepad/` directory is no longer read. The legacy
+  `SettingsPages/PowerPage.qml` remains only as historical fallback UI; it no
+  longer has a background agent that re-applies the charge limit or Turbo Boost
+  at login.
+- Upstream `UpdatesPage`, `StoragePage` and parts of `KeybindsPage` still contain
+  Arch/pacman/AUR commands. They are the reference UI; on Debian those buttons
+  can fail and must not be treated as Debian package management.
+- The lock is Quickshell's lock. Fingerprint uses the user-owned PAM service
+  `~/.config/quickshell/pam/43pr-lock-fingerprint` through Quickshell's
+  `PamContext`; `hyprlock` remains installed only as a manual recovery tool.
+- Dependencies added for the new shell: real `awww`, `mpvpaper` and
+  `gpu-screen-recorder` built in `~/.local`, plus local `tesseract` and `pactl`
+  copies under `~/.local` (see the integration notes in the task cache). The
+  Debian `awww` wrapper falls back to `awww-swaybg`/swaybg when the real binary
+  is absent.

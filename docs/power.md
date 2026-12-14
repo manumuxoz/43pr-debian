@@ -34,9 +34,11 @@ and `balance_performance` EPP, which still scales to the maximum turbo clock on
 demand. Turbo Boost is the separate hardware on/off switch above.
 
 The charge limit and the Turbo choice are stored in
-`~/.config/quickshell/state/power.json`. `PowerAgent` (a small Quickshell
-component) re-applies them on the next shell start and writes the six-hour
-health samples even if the page is never opened.
+`~/.config/quickshell/state/power.json`. The new upstream Settings panel no
+longer includes the Power page or `PowerAgent`, so these values are not
+re-applied automatically at the next shell start; the hardware keeps its
+current values until changed. The old Power page remains only in the legacy
+fallback (`gui-switch.sh legacy`).
 
 ### One-time privileged setup
 
