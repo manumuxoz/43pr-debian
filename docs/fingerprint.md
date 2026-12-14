@@ -13,9 +13,13 @@ Three independent layers must all be right:
    and the fork must carry the SDCP reconnect and reliability fixes.
 2. **fprintd** must have an enrolled finger for your user
    (`/var/lib/fprint/<user>/egismoc/<serial>/`).
-3. **The consumers** must use the right path: hyprlock talks to fprintd
-   natively as your user; the greetd greeter cannot (it runs as `_greetd`), so
-   it uses `pam_fprintd` in greetd's root PAM stack.
+3. **The consumers** must use the right path: the active Quickshell lock runs
+   password auth through `/etc/pam.d/login` and fingerprint through a separate,
+   user-owned PAM service
+   (`~/.config/quickshell/pam/43pr-lock-fingerprint`), both as your user. The
+   greetd greeter cannot claim your fprintd device (it runs as `_greetd`), so
+   it uses `pam_fprintd` in greetd's root PAM stack. `hyprlock` remains
+   installed only for manual recovery and talks to fprintd natively.
 
 Separate from those three: after a successful fingerprint login, the **GNOME
 Keyring** can still ask for the account password because PAM never received
@@ -48,9 +52,10 @@ grep libfprint /proc/$(pidof fprintd)/maps
 ### 2. No enrolled finger for your user
 
 `fprintd-list "$USER"` must show the finger. If it says *no fingers enrolled*,
-hyprlock's `VerifyStart` fails and it reports "Fingerprint auth disabled", even
-though the fork's own tests can recognize the finger (they enroll/verify
-directly, bypassing fprintd's per-user storage).
+the Quickshell lock's fingerprint PAM session fails and the lock shows
+"Fingerprint did not match" or "Fingerprint reader unavailable" while still
+accepting the password; the fork's own tests can recognize the finger because
+they enroll/verify directly, bypassing fprintd's per-user storage.
 
 Enroll **as your user, never with sudo**:
 
@@ -228,7 +233,8 @@ Functional acceptance test:
    (the daemon reloads the cached SDCP claim; the reconnect fix is what makes
    this work).
 3. Suspend/resume, then verify again.
-4. Lock with `hyprlock` (`SUPER+SHIFT+Tab`), unlock with the fingerprint.
+4. Lock with the Quickshell lock (`SUPER+SHIFT+Tab`), unlock with the
+   fingerprint, then unlock once with the password to confirm both PAM paths.
 5. Log out and use the sensor at the greeter.
 6. Within that fingerprint session, open an app that reads a saved secret
    (NetworkManager/nm-applet, Nextcloud…): the GNOME Keyring prompt must not
@@ -263,9 +269,59 @@ fprintd drop-in with `Environment=LD_LIBRARY_PATH=/opt/.../lib`; `/usr/local`
 already comes before `/usr/lib` in Debian's `ld.so.conf`, so no drop-in is
 needed there.
 
-## hyprlock (screen unlock)
+## Screen lock (Quickshell) and fingerprint
 
-`config/hypr/hyprlock.conf` enables the native backend:
+The active lock is Quickshell's `ext-session-lock` (`Lock.qml`), not hyprlock.
+`SUPER+SHIFT+Tab` runs `qs ipc call lock lock`. It authenticates with two
+independent PAM conversations:
+
+- **Password** — `/etc/pam.d/login` (`pamConfig: "login"`), so it does not
+  depend on hyprlock being installed or on `/etc/pam.d/hyprlock`.
+- **Fingerprint** — a separate `PamContext` with `configDirectory:
+  ~/.config/quickshell/pam` and `config: 43pr-lock-fingerprint`, running as
+  your user with `user` set to the active account. Fingerprint is only offered
+  for the current user; switching to another account in the lock disables it.
+
+The service ships with the Quickshell config
+(`config/quickshell/pam/43pr-lock-fingerprint` →
+`~/.config/quickshell/pam/43pr-lock-fingerprint`) and contains only:
+
+```ini
+#%PAM-1.0
+auth       required                    pam_fprintd.so max-tries=1 timeout=15
+```
+
+- **No password module.** The password is a separate PAM conversation because
+  PAM stacks are serialized and `pam_fprintd`'s info messages must not be
+  answered by the password field.
+- **One touch per attempt.** `max-tries=1` makes the lock start a fresh PAM
+  session for each touch; it re-arms after 1.2 s, enough for this press-type
+  sensor to see the finger lift. `timeout=15` leaves time to reach the sensor
+  without holding the claim indefinitely.
+- **Retries.** A no-match retries after 1.2 s. A PAM/reader error backs off
+  exponentially from 3 s to 60 s and shows "Fingerprint reader unavailable";
+  if the reader does not answer within 5 s the attempt is aborted. Clicking
+  the fingerprint status line pauses or retries manually.
+- **Missing file.** The lock shows "Fingerprint service not installed" and
+  still accepts the password.
+
+The file lives under your home, so no root or `/etc/pam.d` edit is needed. Do
+not copy it into `/etc/pam.d`, and do not add `pam_fprintd` to
+`/etc/pam.d/login`: the lock expects the fingerprint module only in this
+separate service.
+
+`qs log` shows the shell's PAM messages if the lock cannot reach fprintd. Since
+this is an `ext-session-lock`, a shell crash leaves the session locked; keep a
+TTY ready (`Ctrl+Alt+F2`…) as the recovery path.
+
+### hyprlock (manual recovery only)
+
+`hyprlock` is still installed and `config/hypr/hyprlock.conf` keeps its native
+fingerprint backend, but the active session does not bind or autostart it. Run
+`hyprlock` from a terminal or TTY only if the Quickshell lock is broken; in
+normal use `SUPER+SHIFT+Tab` always starts the Quickshell lock.
+
+`config/hypr/hyprlock.conf` enables:
 
 ```ini
 auth {
@@ -278,12 +334,12 @@ auth {
 }
 ```
 
-Do **not** add `pam_fprintd` to `/etc/pam.d/hyprlock` as well: hyprlock already
-claims the device over D-Bus and the PAM module would start a second, competing
-verification. `/etc/pam.d/hyprlock` stays `@include common-auth`.
+Do **not** add `pam_fprintd` to `/etc/pam.d/hyprlock` as well: hyprlock
+already claims the device over D-Bus and the PAM module would start a second,
+competing verification. `/etc/pam.d/hyprlock` stays `@include common-auth`.
 
 Known upstream limitations in **hyprlock 0.9.6** (the version in
-trixie-backports):
+trixie-backports), relevant only when it is used for manual recovery:
 
 - After a successful fingerprint unlock, the parallel PAM thread logs
   `ERR auth: Authentication failed for hyprlock`. Harmless unless
@@ -297,9 +353,9 @@ trixie-backports):
   teardown), merged after 0.9.7 and not packaged in Debian yet. 0.9.7 still has
   the race; backports only ships 0.9.6.
 
-If the sensor stops after suspend/resume, unlock with the password and lock
-again (or restart fprintd). These are hyprlock/claim issues, not the SDCP
-session.
+If the sensor stops after suspend/resume in a recovery lock, unlock with the
+password and lock again (or restart fprintd). These are hyprlock/claim issues,
+not the SDCP session.
 
 ## Greetd / hyprlogin (boot login)
 
@@ -472,21 +528,22 @@ sudo rm -f /usr/local/libexec/43pr-keyring-unlock \
 fprintd-list "$USER"
 fprintd-verify
 sudo journalctl -u fprintd -b --no-pager
-hyprlock --verbose
+qs log -t 80
 bash scripts/fingerprint/doctor.sh
 ```
 
 | Symptom | Cause / fix |
 |---|---|
 | `verify-unknown-error`, `SDCP AuthorizedIdentity verification failed` | Old library loaded (check `ldd`/`readlink`) or fork without the reconnect fix. |
-| `Fingerprint auth disabled` in hyprlock | No enrolled finger, or `VerifyStart` failed after a disconnect. Enroll/retry. |
+| `Fingerprint did not match` / `Fingerprint reader unavailable` on the Quickshell lock | No enrolled finger, a failed `pam_fprintd` session, or the reader is still claimed. Enroll/retry; the password still works. |
+| `Fingerprint service not installed` on the Quickshell lock | `~/.config/quickshell/pam/43pr-lock-fingerprint` is missing; reinstall the Quickshell config. |
 | `This device has been removed from the system` during enroll | USB reset/re-enumeration. Keep `power/control=on` (udev rule), wait, retry. |
 | `Device disabled to prevent overheating` | `temp_hot_seconds` bug; the local fork sets `-1`. |
 | `fprintd.service: Start request repeated too quickly` | `sudo systemctl reset-failed fprintd`; the drop-in removes the start limit. |
 | Greeter rejects the correct password | Check for `success=end` in `/etc/pam.d/greetd` (invalid) or a bad `sessions:default_user`. |
 | Greeter hangs after a successful scan | hyprlogin without the unlock-race patch; rebuild with `scripts/fingerprint/instalar.sh`. |
-| `Device was already claimed` | Another client (hyprlock/sudo/greeter) holds the claim. Close it, wait, or `sudo systemctl restart fprintd`. |
-| Fingerprint dead after suspend | Restart fprintd or unlock with the password and re-lock; hyprlock 0.9.6 does not re-claim around suspend. |
+| `Device was already claimed` | Another client (Quickshell lock, hyprlock recovery, sudo, greeter) holds the claim. Close it, wait, or `sudo systemctl restart fprintd`. |
+| Fingerprint dead after suspend | The Quickshell lock re-arms after each attempt; if it stays dead, restart fprintd or unlock with the password and re-lock. hyprlock 0.9.6 (manual recovery only) does not re-claim around suspend. |
 | Tras entrar con huella, el llavero de GNOME pide la contraseña | PAM no recibe contraseña con la huella. Comprueba `sudo 43pr-keyring-tpm status`; si falta el credencial, `sudo 43pr-keyring-tpm enroll`; si cambió Secure Boot o la contraseña, vuelve a enrolar. Mira `sudo journalctl -t 43pr-keyring -b`. |
 
 Do not run `fprintd` manually with `-t` while debugging the system daemon: the

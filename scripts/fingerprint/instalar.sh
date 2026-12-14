@@ -344,5 +344,6 @@ echo "  sudo 43pr-keyring-tpm enroll --user \"$TARGET_USER\""
 echo "  sudo 43pr-keyring-tpm verify --user \"$TARGET_USER\""
 echo "  (enroll pide la contraseña del llavero Login; mejor si es distinta de login/sudo)"
 echo
-echo "Después: bloquea con hyprlock (SUPER+SHIFT+Tab) y desbloquea con la huella."
+echo "Después: bloquea con el lock de Quickshell (SUPER+SHIFT+Tab) y desbloquea con la huella."
+echo "hyprlock queda solo como recuperación manual si el shell nuevo falla."
 echo "El login por huella se aplica al siguiente cierre de sesión o reinicio."

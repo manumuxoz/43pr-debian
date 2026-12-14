@@ -139,7 +139,7 @@ if [[ $DRY_RUN -eq 1 ]]; then
 else
     mkdir -p "$HOME/.local/bin"
     cp -a "$REPO/local/bin/." "$HOME/.local/bin/"
-    chmod +x "$HOME/.local/bin/awww" "$HOME/.local/bin/screen-record.sh" "$HOME/.local/bin/waybar" "$HOME/.local/bin/record-toggle.sh" "$HOME/.local/bin/wallpaper-picker.sh"
+    chmod +x "$HOME/.local/bin/awww" "$HOME/.local/bin/screen-record.sh" "$HOME/.local/bin/waybar" "$HOME/.local/bin/record-toggle.sh" "$HOME/.local/bin/wallpaper-picker.sh" "$HOME/.local/bin/gui-switch.sh" "$HOME/.local/bin/qs-cleanup.sh"
 fi
 
 # --- fonts ---------------------------------------------------------------------

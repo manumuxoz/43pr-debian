@@ -1,21 +1,31 @@
 # Power, battery health and performance
 
-This page covers the battery-health tools added to Quickshell, the optional
+This page covers the legacy Power page, the battery-health CLI, the optional
 zram setup and the read-only performance audit. Everything here is optional:
 the desktop works without it.
 
-## Settings → Power
+> **Status (2026-12-14):** the active shell uses the upstream Quickshell
+> Settings panel, which has no Power, Monitors or Configs pages and no CPU MODE
+> selector. Everything described under “Legacy Settings → Power” exists only in
+> the legacy fallback (`~/.local/bin/gui-switch.sh legacy`). `PowerAgent` was
+> removed, so the charge limit and Turbo Boost are no longer re-applied at shell
+> start; the hardware keeps its current values. The CLI below still works in the
+> active shell.
 
-The Power page (second entry in the settings sidebar) shows:
+## Legacy Settings → Power
+
+The legacy Power page (second entry in its settings sidebar) shows:
 
 - **Charge and runtime** — percentage, charging state, battery voltage,
   current, power draw and time to empty/full.
 - **Battery health** — `charge_full / charge_full_design`, wear, cycle count
   and the resulting capacity in Ah/Wh. Grades: `EXCELLENT` ≥ 90 %,
   `GOOD` ≥ 80 %, `FAIR` ≥ 70 %, `POOR` below that.
-- **Health history** — a sample is written every six hours while the session
-  is running to `~/.local/state/43pr/battery-history.jsonl` (three-year
-  retention). The graph plots the last 180 days.
+- **Health history** — a sample used to be written every six hours by
+  `PowerAgent` to `~/.local/state/43pr/battery-history.jsonl` (three-year
+  retention). The agent is gone, so the active shell no longer records
+  automatically; run `battery-health.py record` or open the legacy page. The
+  graph plots the last 180 days.
 - **Charge limit** — 60 %, 80 % or 100 % on batteries that expose
   `charge_control_end_threshold` (ASUS Battery Health Charging). 60–80 %
   significantly slows wear if the laptop is usually plugged in; 100 % keeps
@@ -27,23 +37,24 @@ The Power page (second entry in the settings sidebar) shows:
   temperature, fan (if the firmware exposes it), package throttle events since
   boot and the swap/zram devices.
 
-The CPU profile itself stays in **Settings → System → CPU MODE**, together with
-the live CPU/GPU/RAM graphs. CPU MODE writes the ACPI `platform_profile`
-(firmware power limits and fan policy); Linux keeps the `powersave` governor
-and `balance_performance` EPP, which still scales to the maximum turbo clock on
-demand. Turbo Boost is the separate hardware on/off switch above.
+The CPU profile selector is legacy-only too: **legacy Settings → System → CPU
+MODE**, together with the live CPU/GPU/RAM graphs. CPU MODE writes the ACPI
+`platform_profile` (firmware power limits and fan policy); Linux keeps the
+`powersave` governor and `balance_performance` EPP, which still scales to the
+maximum turbo clock on demand. Turbo Boost is the separate hardware on/off
+switch above. The active upstream Settings panel has no CPU MODE page.
 
 The charge limit and the Turbo choice are stored in
-`~/.config/quickshell/state/power.json`. The new upstream Settings panel no
-longer includes the Power page or `PowerAgent`, so these values are not
-re-applied automatically at the next shell start; the hardware keeps its
-current values until changed. The old Power page remains only in the legacy
-fallback (`gui-switch.sh legacy`).
+`~/.config/quickshell/state/power.json` by the legacy page. They are not
+re-applied automatically at the next shell start, because `PowerAgent` was
+removed; the hardware keeps its current values until they are changed. The old
+Power page remains only in the legacy fallback (`gui-switch.sh legacy`), and the
+active upstream Settings panel does not include it.
 
 ### One-time privileged setup
 
-The charge limit and Turbo toggle write sysfs files. Install the narrow
-sudoers rule once:
+The legacy charge limit and Turbo toggle write sysfs files. Install the narrow
+sudoers rule once if you use that page or the CLI `limit` command:
 
 ```bash
 sudo bash scripts/install-power-sudoers.sh
@@ -55,7 +66,7 @@ It allows exactly three writes through `sudo -n /usr/bin/tee`:
 Re-run it after updating from a release that used
 `install-cpu-profile-sudoers.sh`; the old rule is removed automatically.
 
-Waybar's battery module opens the page on click.
+Waybar's battery module (legacy fallback only) opens Settings → System on click.
 
 ## Battery-health CLI
 
@@ -158,8 +169,10 @@ These are system-level choices, not applied by the repository:
   defaults untouched.
 - **One power owner** — do not run `power-profiles-daemon`, TLP, `tuned` and
   manual `platform_profile` writes at the same time. On this setup PPD is
-  inactive and **Settings → System → CPU MODE** owns the profile. If you enable
-  PPD, use it as the single owner (or mask it and keep the manual selector).
+  inactive. The legacy CPU MODE selector can own the profile while the legacy
+  shell is in use; the active shell does not manage it, so the firmware/current
+  value persists until changed. If you enable PPD, use it as the single owner
+  (or mask it and keep the manual selector).
 - **`powertop`** — for a second opinion on what drains the battery:
   `sudo powertop` (the `Tunables` tab lists suggestions; review each one).
 

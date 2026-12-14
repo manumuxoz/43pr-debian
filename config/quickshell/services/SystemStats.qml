@@ -376,7 +376,7 @@ echo "$u $t $c"
     // ── Polling ───────────────────────────────────────────────
     // CPU and network are rate readings: 1 s while a live graph is open, otherwise 2 s.
     Timer {
-        interval: root._fast > 0 ? 1000 : 2000
+        interval: root._fast > 0 ? 1000 : 3000
         repeat: true; triggeredOnStart: true
         running: root._need.cpu > 0 || root._need.net > 0
         onTriggered: {
@@ -387,7 +387,8 @@ echo "$u $t $c"
 
     // Memory, GPU and temperatures: every 2 s.
     Timer {
-        interval: 2000
+        // 5 s is enough for a status bar; Settings graphs opt into the faster path.
+        interval: 5000
         repeat: true; triggeredOnStart: true
         running: root._need.mem > 0 || root._need.gpu > 0 || root._need.temp > 0
         onTriggered: {

@@ -1,6 +1,10 @@
 # 43PR dotfiles para Debian 13 (trixie)
 
-> **Estado (2026-12-14):** el escritorio activo es el shell Quickshell upstream; Waybar/wofi/hyprlock quedan solo como fallback. El panel de Ajustes es el del upstream. Ver `docs/debian-adaptations.md` §22.
+> **Estado (2026-12-14):** el escritorio activo es el shell Quickshell upstream;
+> Waybar, wofi y el shell QML legacy quedan solo como fallback de emergencia
+> (hyprlock se conserva solo para recuperación manual). Ajustes es el panel
+> upstream: las páginas Debian Power/Monitors/Configs y el selector CPU MODE no
+> forman parte de él. Ver `docs/debian-adaptations.md` §22.
 
 [![Licencia: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Debian 13](https://img.shields.io/badge/Debian-13-A81D33?logo=debian&logoColor=white)](packages.txt)
@@ -9,8 +13,9 @@
 
 Adaptación a Debian 13 del rice [43PR dotfiles](https://github.com/43PR/dotfiles)
 (*"Hyprland + Quickshell setup"*), funcionando con **Hyprland 0.55 (config en
-Lua)**, **Waybar 0.12** y **Quickshell 0.3**, con pantalla de login
-**greetd/hyprlogin** y **desbloqueo por huella**.
+Lua)** y el shell upstream **Quickshell 0.3**, con pantalla de login
+**greetd/hyprlogin** y **desbloqueo por huella**. Waybar 0.12 queda solo para el
+shell legacy de emergencia.
 
 > **Proyecto original:** [43PR dotfiles](https://github.com/43PR/dotfiles) —
 > https://github.com/43PR/dotfiles — *"Hyprland + Quickshell setup"*, MIT, © 43PR.
@@ -19,7 +24,7 @@ Lua)**, **Waybar 0.12** y **Quickshell 0.3**, con pantalla de login
 > 43PR; solo el port a Debian y las adaptaciones de hardware/greeter son nuevos.
 
 Probado en: ASUS Zenbook UX3402VA · Debian 13.7 · Hyprland 0.55.2 · Quickshell
-0.3.0 · Waybar 0.12.0 · greetd 0.10.3.
+0.3.0 · Waybar 0.12.0 (fallback legacy) · greetd 0.10.3.
 
 > Es una configuración personal publicada como referencia para usuarios de
 > Debian. No está afiliada al proyecto 43PR. Algunas partes son específicas del
@@ -29,11 +34,13 @@ Probado en: ASUS Zenbook UX3402VA · Debian 13.7 · Hyprland 0.55.2 · Quickshel
 
 ## Capturas
 
-Capturas del escritorio real del autor.
+Capturas del escritorio real del autor. Algunas muestran el shell legacy
+(Waybar/wofi), que sigue disponible como fallback de emergencia; el shell
+activo es el de Quickshell.
 
-![Escritorio con la barra Waybar y el tema 43PR](docs/screenshots/waybar.jpg)
+![Escritorio con la barra Waybar legacy y el tema 43PR](docs/screenshots/waybar.jpg)
 
-| Lanzador (wofi) | Ajustes de Quickshell (`SUPER+I`) |
+| Lanzador wofi legacy | Ajustes de Quickshell (`SUPER+I`) |
 |---|---|
 | ![lanzador wofi](docs/screenshots/wofi.jpg) | ![ventana de ajustes de Quickshell](docs/screenshots/quickshell.jpg) |
 
@@ -41,7 +48,7 @@ Capturas del escritorio real del autor.
 |---|
 | ![selector de fondos hyprquickpaper](docs/screenshots/wallpapers.jpg) |
 
-| Cambiador de escritorios | fastfetch en kitty |
+| Cambiador de escritorios (wofi legacy) | fastfetch en kitty |
 |---|---|
 | ![cambiador de escritorios](docs/screenshots/escritorios.jpg) | ![fastfetch en kitty](docs/screenshots/fastfetch-kitty.jpg) |
 
@@ -50,14 +57,20 @@ Capturas del escritorio real del autor.
 | Componente | Notas |
 |---|---|
 | Config de Hyprland | Archivos Lua (`hyprland.lua`, `keybinds.lua`, `look.lua`, `monitors.lua`, `rules.lua`) |
-| Barra | Waybar 0.12 + `waybar-ipc-shim.py` (traduce el IPC antiguo a los dispatchers Lua de Hyprland 0.55) |
-| Widgets | Quickshell: OSD de medios (volumen + media, cualquier reproductor MPRIS), panel de notificaciones, OSDs de brillo/captura/grabación, lista de tareas, menú de energía, ventana de ajustes (incluye la página Power con la salud de la batería), selector de fondos (`hyprquickpaper`) |
+| Barra | Barra de Quickshell 0.3 (upstream) en el shell activo; Waybar 0.12 + `waybar-ipc-shim.py` solo en el fallback legacy |
+| Widgets | Quickshell: OSD de medios (volumen + media, cualquier reproductor MPRIS), panel de notificaciones, OSDs de brillo/captura/grabación, lista de tareas, menú de energía, ventana de ajustes, lanzador, panel lateral, selector de fondos (`hyprquickpaper`) |
 | Motor de temas | `~/.config/43pr/bin/theme.py` — paletas, fondos, matugen (opcional), sincronización con el login |
-| Lanzadores / UI | wofi, kitty (dunst se mantiene solo como respaldo) |
+| Lanzadores / UI | lanzador y panel lateral de Quickshell en el shell activo; wofi es solo legacy; kitty (dunst se mantiene solo como respaldo) |
 | fastfetch | Cabecera Debian ASCII animada al abrir kitty; ver [`scripts/debian-ascii/`](scripts/debian-ascii/README.md) |
 | Cámara | `scripts/camera.sh` — webcam por V4L2: vista previa flotante con mpv (`SUPER+C`), foto (`s`) y grabación (`r`) desde la propia ventana |
 | Pantalla de login | **hyprlogin** (greeter de greetd forkeado de hyprlock) + sincronización de tema + huella por PAM |
 | Parches | fix de carrera + PAM-info en hyprlogin, fixes de libfprint (`egismoc` + reconexión SDCP y robustez) |
+
+`PowerAgent`, `SettingsCornerTrigger` y `NotepadWindow` se eliminaron de ambos
+shells (también el atajo `SUPER+N` del bloc de notas). El panel de Ajustes nuevo
+es el upstream, sin las páginas Debian Power/Monitors/Configs ni CPU MODE; la
+página Power legacy es solo manual (sin reaplicación en segundo plano del límite
+de carga ni Turbo Boost). Ver [`docs/debian-adaptations.md` §22](docs/debian-adaptations.md#22-new-quickshell-shell-pure-upstream-settings-and-removed-debian-widgets).
 
 ## Piezas específicas de Debian (por qué existe este repo)
 
@@ -71,11 +84,12 @@ Capturas del escritorio real del autor.
   workspace 1. La sesión limpia el token y fuerza los diálogos de
   `xdg-desktop-portal-*` al workspace activo — ver
   [`docs/debian-adaptations.md`](docs/debian-adaptations.md).
-- **Waybar 0.12 vs dispatchers Lua**: el arreglo oficial aún no está en ninguna
-  versión de Waybar, así que el repo incluye un shim IPC —
-  [`docs/waybar-hyprland-lua-shim.md`](docs/waybar-hyprland-lua-shim.md).
-- **hyprpaper 0.8.4 falla al reaplicar fondo** → el fondo lo gestiona `swaybg`
-  con un shim de `awww`.
+- **Waybar 0.12 vs dispatchers Lua (fallback legacy)**: el arreglo oficial aún
+  no está en ninguna versión de Waybar, así que el repo incluye un shim IPC para
+  el shell legacy — [`docs/waybar-hyprland-lua-shim.md`](docs/waybar-hyprland-lua-shim.md).
+- **hyprpaper 0.8.4 falla al reaplicar fondo** → el fondo lo gestiona el
+  `awww` real compilado en `~/.local`, con el shim `swaybg`/`awww` como
+  respaldo.
 - **hyprlogin** compilado en Debian + parche de carrera —
   [`docs/hyprlogin.es.md`](docs/hyprlogin.es.md) (versión
   [en inglés](docs/hyprlogin.md)).
@@ -101,6 +115,7 @@ Capturas del escritorio real del autor.
 sudo apt install -t trixie-backports \
   hyprland hyprland-guiutils hypridle hyprlock hyprpaper hyprpicker \
   hyprsunset xdg-desktop-portal-hyprland quickshell
+#    waybar, dunst y wofi solo hacen falta para el fallback legacy.
 sudo apt install \
   waybar dunst wofi kitty grim slurp wl-clipboard cliphist \
   brightnessctl playerctl network-manager-gnome polkit-kde-agent-1 \
@@ -111,19 +126,21 @@ git clone https://github.com/manumuxoz/43pr-debian.git
 cd 43pr-debian
 ./install.sh
 
-# 3. Opcional: permite que Ajustes → Sistema / Power cambie el perfil de CPU,
-#    Turbo Boost y el límite de carga de la batería sin contraseña (instala
-#    una regla sudoers estrecha; solo una vez):
+# 3. Opcional, solo fallback legacy: permite que la antigua página
+#    Ajustes → Power cambie el perfil de CPU, Turbo Boost y el límite de carga
+#    de la batería sin contraseña (regla sudoers estrecha; una sola vez):
 sudo bash scripts/install-power-sudoers.sh
 ```
 
-El modo de CPU elegido se guarda en
-`~/.config/quickshell/state/cpu-profile.json` y se vuelve a aplicar al iniciar
-el shell de Quickshell, por lo que se mantiene entre reinicios. Ajustes → Power
-muestra la salud de la batería en vivo, presets de límite de carga (60/80/100 %),
-Turbo Boost, consumo y datos térmicos; guarda el límite y Turbo en
-`~/.config/quickshell/state/power.json`, y un agente los vuelve a aplicar al
-iniciar el shell y registra una muestra de salud cada seis horas.
+El panel de Ajustes upstream activo no tiene páginas Power, Monitors ni Configs,
+ni selector CPU MODE. El fallback legacy
+(`~/.local/bin/gui-switch.sh legacy`) conserva la antigua página Power, que
+puede leer la batería y escribir el límite de carga y Turbo Boost, pero
+`PowerAgent` ya no existe: el límite de carga y la elección de Turbo de
+`~/.config/quickshell/state/power.json` ya no se reaplican al iniciar el shell,
+y el selector CPU MODE solo existe en la página System legacy. El hardware
+conserva sus valores actuales hasta que se cambien. La CLI de salud de la
+batería y la auditoría de solo lectura siguen funcionando en el shell activo.
 
 Consulta [`docs/power.es.md`](docs/power.es.md) para la herramienta de salud de
 la batería, el instalador opcional de zram (`scripts/install-zram.sh`) y la
@@ -178,16 +195,17 @@ archivo y `uninstall.sh` no los usa.
 
 ### Atajos
 
-Ver [`config/hypr/SHORTCUTS.md`](config/hypr/SHORTCUTS.md). Destacados:
-`SUPER+W` selector de fondos, `SUPER+ALT+W` fondo aleatorio, `SUPER+I`
-ajustes de Quickshell, `SUPER+N` bloc de notas, `SUPER+SHIFT+T` lista de
-tareas, `SUPER+SHIFT+N` panel de notificaciones, `SUPER+SHIFT+M` panel de
-medios, `SUPER+SHIFT+E` menú de energía, `SUPER+R` grabación de pantalla,
-`SUPER+C` vista previa de la webcam, `SUPER+O` menú de opacidad (ventana activa
-por defecto, o todas las ventanas), `SUPER+SHIFT+O` ciclo de opacidad de la
-ventana activa, `SUPER+SHIFT+D` cambio de tema,
-`SUPER+SHIFT+W` ocultar/mostrar Waybar. El icono de batería de Waybar abre
-Ajustes → Power.
+Ver [`config/hypr/SHORTCUTS.md`](config/hypr/SHORTCUTS.md) (algunas entradas
+todavía describen el shell legacy). Destacados: `SUPER+W` selector de fondos,
+`SUPER+ALT+W` fondo aleatorio, `SUPER+I` ajustes de Quickshell,
+`SUPER+SHIFT+T` lista de tareas, `SUPER+SHIFT+N` panel de notificaciones,
+`SUPER+SHIFT+M` panel de medios, `SUPER+SHIFT+E` menú de energía, `SUPER+R`
+grabación de pantalla, `SUPER+C` vista previa de la webcam, `SUPER+O` menú de
+opacidad (ventana activa por defecto, o todas las ventanas), `SUPER+SHIFT+O`
+ciclo de opacidad de la ventana activa, `SUPER+SHIFT+D` cambio de tema,
+`SUPER+SHIFT+W` ocultar/mostrar la barra de Quickshell.
+`SUPER+ALT+SHIFT+F12` cambia al shell legacy y `SUPER+ALT+SHIFT+F11` vuelve al
+nuevo.
 El resto es el 43PR original (enfoque estilo vim, scratchpad, capturas en
 `~/Imágenes/Capturas de pantalla`, teclas multimedia…).
 
@@ -195,7 +213,7 @@ El resto es el 43PR original (enfoque estilo vim, scratchpad, capturas en
 
 ```
 config/      archivos que van a ~/.config/ (hypr, waybar, quickshell, 43pr, …)
-local/bin/   helpers que van a ~/.local/bin/ (shim de awww, screen-record.sh, lanzador de Waybar)
+local/bin/   helpers que van a ~/.local/bin/ (shim de awww, screen-record.sh, gui-switch.sh, lanzador de Waybar legacy)
 assets/      fuentes (Roboto Mono)
 etc/         archivos de sistema para el greeter (greetd, hyprlogin, PAM)
 patches/     fix de hyprlogin (carrera + PAM-info), parche de compilación de libfprint (obsoleto en el HEAD del fork)

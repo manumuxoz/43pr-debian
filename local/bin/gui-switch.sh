@@ -4,6 +4,7 @@
 set -u
 case "${1:-status}" in
   new)
+    "$HOME/.local/bin/qs-cleanup.sh" 2>/dev/null || true
     pkill -x waybar 2>/dev/null || true
     pkill -f 'waybar-ipc-shim.py' 2>/dev/null || true
     pkill -x qs 2>/dev/null || true
@@ -13,6 +14,7 @@ case "${1:-status}" in
     pgrep -x qs >/dev/null && echo "new Quickshell shell started" || { echo "new shell failed"; tail -20 /tmp/qs-new.log; exit 1; }
     ;;
   legacy)
+    "$HOME/.local/bin/qs-cleanup.sh" 2>/dev/null || true
     pkill -x qs 2>/dev/null || true
     sleep 0.6
     setsid -f env QSG_RENDER_LOOP=basic qs -p "$HOME/.config/quickshell/shell-legacy.qml" >/tmp/qs-legacy.log 2>&1

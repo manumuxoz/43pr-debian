@@ -53,12 +53,13 @@ hl.exec_cmd("/usr/lib/x86_64-linux-gnu/libexec/polkit-kde-authentication-agent-1
 ## 5. hyprpaper 0.8.4 crashes when re-applying a wallpaper
 
 The backports build segfaults when a wallpaper is applied a second time, and the
-rice normally uses `awww` (Arch-only). Instead:
+rice normally uses `awww` (Arch-only). The Debian fallback is:
 
-- `scripts/wallpaper-restore.sh` sets the wallpaper with **swaybg** (`-m stretch`,
+- `scripts/wallpaper-restore.sh` prefers the real `awww` binary when it is
+  installed; otherwise it sets the wallpaper with **swaybg** (`-m stretch`,
   matching the login screen framing).
-- `~/.local/bin/awww` is a small shim kept for compatibility: scripts that call
-  `awww` end up in the swaybg-based path.
+- `~/.local/bin/awww` is a small shim kept for compatibility: it uses the real
+  binary when present and otherwise falls back to the swaybg-based path.
 - `hyprpaper.conf` is kept minimal; `theme.py` triggers the wallpaper update.
 
 ## 6. hyprsunset instead of gammastep
@@ -83,19 +84,20 @@ The panel runs at 1.75 scale. To avoid rounding and blurry X11 apps:
   scales in some cases).
 - `xwayland.force_zero_scaling = true`.
 
-## 9. wofi as the only launcher (rofi dropped)
+## 9. Quickshell launcher and legacy wofi (rofi dropped)
 
-The upstream rice uses **rofi** for the launcher; here the launcher and the
-workspace switcher are handled by **wofi** (its cache/ordering is managed by
+The upstream rice uses **rofi** for the launcher. Here the active shell uses the
+upstream **Quickshell AppLauncher**; **wofi** remains the launcher and workspace
+switcher for the legacy fallback (its cache/ordering is managed by
 `scripts/workspace-switcher.sh`). **rofi is not used at all** in this port, so
 it is not part of the package list nor of the theme engine targets.
 
-## 10. Waybar 0.12 cannot talk to Hyprland 0.55 Lua dispatchers
+## 10. Waybar 0.12 cannot talk to Hyprland 0.55 Lua dispatchers (legacy)
 
 Trixie ships Waybar 0.12, which sends legacy `dispatch` commands over the
 Hyprland IPC socket; 0.55 expects Lua. The official Waybar fix is not in any
-release yet, so this repo ships an IPC shim — full details in
-[`waybar-hyprland-lua-shim.md`](waybar-hyprland-lua-shim.md).
+release yet, so this repo ships an IPC shim for the legacy fallback — full
+details in [`waybar-hyprland-lua-shim.md`](waybar-hyprland-lua-shim.md).
 
 ## 11. greetd and VT 7
 
@@ -112,7 +114,9 @@ dependencies and the local unlock-race patch are documented in
 ## 13. wf-recorder is not packaged in Debian
 
 `SHORTCUTS.md` documents extracting the `wf-recorder` binary under
-`~/.local/opt`; `local/bin/screen-record.sh` wraps it for the `SUPER+R` shortcut.
+`~/.local/opt`; `local/bin/screen-record.sh` wraps it for the legacy shell. The
+active shell uses `local/bin/record-toggle.sh`, which prefers the locally built
+`gpu-screen-recorder` and falls back to the same `wf-recorder` binary.
 
 ## 14. Camera: V4L2 + mpv/ffmpeg instead of libcamera
 
@@ -123,10 +127,10 @@ and recordings are driven from inside the window by `camera-mpv.lua`
 (`s` / `r`). Because V4L2 admits a single reader, a recording is remuxed by
 `mpv` to a FIFO and a background `ffmpeg` re-encodes it to H.264 MP4.
 
-## 15. Upstream themes with Waybar
+## 15. Upstream themes with Waybar (legacy fallback)
 
 Upstream dropped the Waybar (`wb_*`) colour tokens from its presets when it
-moved to a Quickshell-only shell. This port still renders Waybar, so
+moved to a Quickshell-only shell. The legacy fallback still renders Waybar, so
 `theme.py merged()` derives those keys from each theme's semantic colours
 (panel, accent, danger…) instead of falling back to `default.toml`.
 The 26 imported presets keep upstream's `override = false`: a wallpaper change
@@ -178,15 +182,16 @@ toggle was removed. Three more upstream widgets were ported:
 - **Todo** — task list with reminder parsing, on `SUPER+SHIFT+T`
   (`qs ipc call todo toggle`).
 - **PowerMenu** — the power menu, on `SUPER+SHIFT+E`
-  (`qs ipc call powermenu toggle`); the Waybar power icon opens the same menu;
-  logout dispatches `hl.dsp.exit()`.
+  (`qs ipc call powermenu toggle`); the Waybar power icon (legacy fallback)
+  opens the same menu; logout dispatches `hl.dsp.exit()`.
 - **RecorderOSD** — REC indicator polling `screen-record.sh`'s
   `/tmp/osu-rec.pid` (every 2 s when idle, 1 s while recording).
 
-Waybar gained two custom modules: the bell opens the Quickshell notification
-panel (right-click toggles Do Not Disturb, middle-click clears the history) and
-the todo badge shows pending tasks (red when a reminder is overdue; click opens
-Todo). The full media panel is also available on `SUPER+SHIFT+M`.
+In the legacy fallback, Waybar gained two custom modules: the bell opens the
+Quickshell notification panel (right-click toggles Do Not Disturb, middle-click
+clears the history) and the todo badge shows pending tasks (red when a reminder
+is overdue; click opens Todo). The full media panel is also available on
+`SUPER+SHIFT+M`.
 
 Their layer namespaces (`mediaosd`, `mediaosd-settings`, `todo`, `powermenu`,
 `powermenu-settings`, `recorder-osd`) are added to `rules.lua` so they keep the
@@ -216,7 +221,8 @@ stateful widgets would silently lose their state otherwise.
   panel; see section 20.
 - **Random wallpaper.** `random-wallpaper.sh` (`SUPER+ALT+W`) picks an image
   from the hyprquickpaper folder, skips the current and the last random one, and
-  applies it through the `awww`/swaybg shim. Per the chosen policy it **does not
+  applies it through real `awww` when available, otherwise through the
+  `awww`/swaybg shim. Per the chosen policy it **does not
   recolor the theme**: it reuses the current palette and calls
   `theme.py lock-wallpaper` to refresh the lock/login background; it also records
   the path in `state.json` so `wallpaper-restore.sh` restores it at login.
@@ -230,10 +236,10 @@ stateful widgets would silently lose their state otherwise.
 The port now uses upstream `Notifications.qml` as the single notification
 daemon. `NotificationServer` owns `org.freedesktop.Notifications`, so
 `notify-send` and application notifications keep working; toasts appear at the
-top-right and the panel (`SUPER+SHIFT+N` or the Waybar bell) shows the
-persistent history, Do Not Disturb and sound controls. History is stored in
-`~/.cache/43pr/notifications.json` (up to 100 entries) and the panel state in
-`~/.config/quickshell/state/notifications-state.json`. The bell opens the panel,
+top-right and the panel (`SUPER+SHIFT+N` or, in the legacy fallback, the
+Waybar bell) shows the persistent history, Do Not Disturb and sound controls.
+History is stored in `~/.cache/43pr/notifications.json` (up to 100 entries) and
+the panel state in `~/.config/quickshell/state/notifications-state.json`. The bell opens the panel,
 right-click toggles DND and middle-click clears the history. The `dunst`
 autostart line was removed from `hyprland.lua`; `dunst` remains installed only
 as a fallback and must not run at the same time. The old wofi history script was
@@ -280,31 +286,40 @@ the repo, not in ad-hoc scripts:
 
 ## 22. New Quickshell shell, pure upstream Settings and removed Debian widgets
 
-Since 2026-12-14 the active desktop is the upstream Quickshell shell:
+Since 2026-12-14 the active desktop is the upstream Quickshell shell. This
+section is the canonical status note for the shell, the Settings panel and the
+removed Debian widgets.
 
 - `config/quickshell/shell.qml` mounts the upstream bar, launcher, side panel,
-  settings, OSDs, lock, color picker, notes and display guard.
-- `config/quickshell/shell-legacy.qml` is the emergency fallback (old flat QML
-  plus Waybar). Switch with `~/.local/bin/gui-switch.sh legacy|new`.
+  settings, OSDs, todo, lock, color picker and display guard.
+- `config/quickshell/shell-legacy.qml` is the emergency fallback: the old flat
+  QML components (`Legacy*.qml`) plus Waybar. Switch with
+  `~/.local/bin/gui-switch.sh legacy`; `gui-switch.sh new` returns to the
+  upstream shell. The fallback is never started automatically.
 - The **Settings panel is the upstream one**: System, Audio, Display, Keybinds,
   Themes, Bar, Appearance, Side Panel, Launcher, Widgets, Input, Network,
   Bluetooth, Storage and Updates. The Debian Power, Monitors and Configs pages
-  and the CPU MODE selector are **not** part of the new panel.
+  and the CPU MODE selector are **not** part of the active panel; they remain
+  only in the legacy `SettingsPages/` components.
 - **Removed from the new shell and from the legacy fallback:**
   `PowerAgent.qml`, `SettingsCornerTrigger.qml` and `NotepadWindow.qml`. The
-  files were deleted, the `SUPER+N` notepad bind was removed, and the old
+  files were deleted and the `SUPER+N` notepad bind was removed; the old
   `~/.local/share/quickshell-notepad/` directory is no longer read. The legacy
-  `SettingsPages/PowerPage.qml` remains only as historical fallback UI; it no
-  longer has a background agent that re-applies the charge limit or Turbo Boost
-  at login.
-- Upstream `UpdatesPage`, `StoragePage` and parts of `KeybindsPage` still contain
-  Arch/pacman/AUR commands. They are the reference UI; on Debian those buttons
-  can fail and must not be treated as Debian package management.
+  `SettingsPages/PowerPage.qml` is manual-only: with `PowerAgent` gone, the
+  charge limit and Turbo choice saved in `~/.config/quickshell/state/power.json`
+  are no longer re-applied at shell start (the page still writes them when used). The legacy `SystemPage.qml` still offers
+  CPU MODE, but the active shell does not read or apply that stored profile.
+- Upstream `UpdatesPage`, `StoragePage`, `InputPage` and parts of
+  `KeybindsPage` still contain
+  Arch/pacman/AUR commands (`pacman -Syu`, AUR helpers, `pacman -Sc`, OCR
+  language installation through `pkexec pacman`; cursor themes use AUR/pacman
+  in `InputPage`). They are reference UI only; on Debian those buttons can fail
+  and must not be treated as Debian package management.
 - The lock is Quickshell's lock. Fingerprint uses the user-owned PAM service
   `~/.config/quickshell/pam/43pr-lock-fingerprint` through Quickshell's
   `PamContext`; `hyprlock` remains installed only as a manual recovery tool.
 - Dependencies added for the new shell: real `awww`, `mpvpaper` and
-  `gpu-screen-recorder` built in `~/.local`, plus local `tesseract` and `pactl`
-  copies under `~/.local` (see the integration notes in the task cache). The
-  Debian `awww` wrapper falls back to `awww-swaybg`/swaybg when the real binary
-  is absent.
+  `gpu-screen-recorder` built and installed under `~/.local`, plus local
+  `tesseract` and `pactl` wrappers in `~/.local/bin` (Debian alternatives are
+  listed in `packages.txt`). The Debian `awww` wrapper falls back to
+  `awww-swaybg`/swaybg when the real binary is absent.

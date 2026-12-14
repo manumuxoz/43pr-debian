@@ -229,15 +229,28 @@ Item {
         command: ["mkdir", "-p", page.stateDir]
     }
 
+    // Missing state files are expected on first run. Keep printErrors off for
+    // those views and re-report every failure except FileNotFound.
+    function logStateFileError(file, error) {
+        if (error !== FileViewError.FileNotFound)
+            console.warn("[devices]", file, "error:", FileViewError.toString(error))
+    }
+
     FileView {
         id: devicesFile
         path: page.stateDir + "/devices.json"
         blockLoading: true
+        printErrors: false
+        onLoadFailed: error => page.logStateFileError("devices.json", error)
+        onSaveFailed: error => page.logStateFileError("devices.json", error)
     }
 
     FileView {
         id: devicesLua
         path: page.stateDir + "/devices.lua"
+        printErrors: false
+        onLoadFailed: error => page.logStateFileError("devices.lua", error)
+        onSaveFailed: error => page.logStateFileError("devices.lua", error)
     }
 
     function loadState() {
@@ -388,8 +401,12 @@ Item {
     // ---- cursor previews (PNG of each installed theme's pointer) ----
     readonly property string previewDir: stateDir + "/cursor-previews-hq"
     property int previewVersion: 0
+    // Theme ids with a generated PNG. Populated by pPreview; a theme without one
+    // keeps its selector button but gets no Image source.
+    property var previewFiles: ({})
 
     function previewSource(theme) {
+        if (previewFiles[theme] !== true) return ""
         return "file://" + previewDir + "/" + theme + ".png?v=" + previewVersion
     }
 
@@ -462,11 +479,25 @@ Item {
         "                        f.write(png(*r))",
         "                    break",
         "            except Exception:",
-        "                pass"
+        "                pass",
+        "for name in sorted(os.listdir(out)):",
+        "    if name.endswith('.png'):",
+        "        print(name[:-4])"
     ].join("\n")
 
     Process {
         id: pPreview
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const found = {}
+                const lines = text.split("\n")
+                for (let i = 0; i < lines.length; i++) {
+                    const name = lines[i].trim()
+                    if (name !== "") found[name] = true
+                }
+                page.previewFiles = found
+            }
+        }
         stderr: StdioCollector {
             onStreamFinished: if (text.trim().length > 0) console.warn("[cursors] preview error:", text.trim())
         }
@@ -475,6 +506,7 @@ Item {
 
     function generatePreviews() {
         if (pPreview.running) return
+        previewFiles = ({})   // drop stale entries before the listing is refreshed
         pPreview.command = ["python3", "-c", previewScript, previewDir]
         pPreview.running = true
     }

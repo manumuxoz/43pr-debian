@@ -1088,10 +1088,12 @@ Scope {
             interval: cfg.tipDelay; running: tp.hot && tp.usable && !tp.shown; onTriggered: tp.shown = true
         }
         LazyLoader {
-            active: tp.shown && tp.usable
+            readonly property var win: tp.target && tp.target.QsWindow ? tp.target.QsWindow.window : null
+            active: tp.shown && tp.usable && win !== null
             PopupWindow {
-                readonly property real k: cfg.tooltipScale; readonly property var win: tp.target.QsWindow.window
-                readonly property point p: win.contentItem.mapFromItem(tp.target, 0, 0); anchor.window: win
+                readonly property real k: cfg.tooltipScale
+                readonly property point p: win && tp.target ? win.contentItem.mapFromItem(tp.target, 0, 0) : Qt.point(0, 0)
+                anchor.window: win
                 anchor.adjustment: PopupAdjustment.Slide
                 anchor.rect.x: root.vertical
                     ? (root.edge === "left" ? p.x + tp.target.width + 6 : p.x - implicitWidth - 6)

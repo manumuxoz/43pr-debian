@@ -20,7 +20,6 @@ import qs.modules.sidepanel
 ShellRoot {
     Component.onCompleted: LookService.start()
 
-
     // Upstream surfaces
     VolumeOsd {}
     MediaOsd {}
@@ -41,5 +40,4 @@ ShellRoot {
     LockHost {}
     CursorTrail {}
     AppLauncher {}
-
 }

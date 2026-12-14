@@ -27,8 +27,9 @@ Scope {
     IpcHandler {
         target: "lock"
         function lock(): void { host.run("lock") }
-        function unlock(): void { host.run("unlock") }
-        function toggle(): void { host.run("toggle") }
+        // Do not expose unlock/toggle: any same-UID process could otherwise
+        // release a real session lock without PAM. Password/fingerprint are the
+        // only ways out of a locked session.
         function preview(): void { host.run("preview") }
         function settings(): void { host.run("settings") }
     }

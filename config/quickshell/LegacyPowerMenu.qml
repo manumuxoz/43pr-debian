@@ -320,7 +320,8 @@ Scope {
         target: "powermenu"
         function toggle(): void { root.toggleMenu() }
         // "show" collides with the qs CLI subcommand of the same name, so the
-        // hot corner uses this explicitly named function instead.
+        // Legacy helper: SettingsCornerTrigger was removed, so this is not used
+        // by the active shell; keep it for external/legacy callers only.
         function open(): void { if (!root.showing) root.openMenu() }
         function show(): void { if (!root.showing) root.openMenu() }
         function hide(): void { root.closeMenu() }

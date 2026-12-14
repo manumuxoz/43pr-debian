@@ -25,6 +25,8 @@ Item {
     // ── Avatar opacity (scroll over the picture to change, saved to disk) ──
     readonly property string stateDir: homeDir + "/.config/quickshell/state"
     property real avatarOpacity: 0.7
+    property bool customAvatarExists: false
+    property bool avatarCheckQueued: false
 
     function setAvatarOpacity(v) {
         const n = Math.round(Math.max(0.1, Math.min(1, v)) * 100) / 100
@@ -297,7 +299,10 @@ Item {
     function reloadAvatar() {
         // blank first so Qt re-reads the file even if the path is unchanged
         avatar.source = ""
-        Qt.callLater(function() { avatar.source = "file://" + customAvatar })
+        // test -f follows the pfp_custom symlink. Only hand AnimatedImage a file
+        // that exists, so a missing custom avatar never becomes an image error.
+        if (pAvatarCheck.running) { avatarCheckQueued = true; return }
+        pAvatarCheck.running = true
     }
 
     function pickAvatar() {
@@ -480,6 +485,18 @@ Process {
     id: pReset
     command: ["rm", "-f", "--", page.customAvatar]
     onExited: { page.reloadAvatar(); page.syncFastfetchLogo(true) }
+}
+Process {
+    id: pAvatarCheck
+    command: ["sh", "-c", "test -f \"$1\"", "sh", page.customAvatar]
+    onExited: exitCode => {
+        page.customAvatarExists = exitCode === 0
+        avatar.source = "file://" + (page.customAvatarExists ? page.customAvatar : page.defaultAvatar)
+        if (page.avatarCheckQueued) {
+            page.avatarCheckQueued = false
+            pAvatarCheck.running = true
+        }
+    }
 }
 Component.onCompleted: { reloadAvatar(); syncFastfetchLogo(false) }
 Process {

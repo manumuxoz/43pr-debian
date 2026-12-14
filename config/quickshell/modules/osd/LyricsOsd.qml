@@ -761,8 +761,14 @@ Scope {
                     var scr = pickScreen()
                     var x = Math.round(scr.x + scr.width / 2 + root.offsetX - root.cardWidth / 2)
                     var y = Math.round(scr.y + scr.height - root.bottomGap - root.cardH + root.offsetY)
-                    placeProc.command = ["hyprctl", "dispatch", "movewindowpixel",
-                                         "exact " + x + " " + y + ",title:^lyricsosd$"]
+                    // Hyprland 0.55 (Lua config) has no movewindowpixel dispatcher; eval
+                    // does not auto-dispatch, so the dispatcher has to be run explicitly.
+                    // The get_window guard keeps the old "no window, no move" behaviour
+                    // (window.move falls back to the focused window when the selector misses).
+                    placeProc.command = ["hyprctl", "eval",
+                                         "local w = hl.get_window(\"title:^lyricsosd$\"); if w then "
+                                         + "hl.dispatch(hl.dsp.window.move({ x = " + x + ", y = " + y
+                                         + ", relative = false, window = w })) end"]
                     placeProc.running = true
                 }
             }

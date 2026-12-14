@@ -137,7 +137,27 @@ else
     warn "hyprlogin no está instalado; login por huella no aplicable"
 fi
 
-section "hyprlock"
+section "Lock de Quickshell (huella)"
+pam_qs="${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/pam/43pr-lock-fingerprint"
+if [ -f "$pam_qs" ]; then
+    pass "servicio PAM de Quickshell: $pam_qs"
+    if grep -q 'pam_fprintd' "$pam_qs"; then
+        pass "el servicio usa pam_fprintd"
+    else
+        fail "el servicio no contiene pam_fprintd"
+    fi
+else
+    warn "falta $pam_qs; el lock de Quickshell no ofrecerá huella"
+fi
+if command -v qs >/dev/null 2>&1; then
+    if qs ipc show 2>/dev/null | grep -q '^target lock'; then
+        pass "IPC lock disponible en Quickshell"
+    else
+        warn "Quickshell no expone el target lock (¿shell legacy?)"
+    fi
+fi
+
+section "hyprlock (recuperación manual)"
 if command -v hyprlock >/dev/null 2>&1; then
     pass "hyprlock: $(hyprlock --version 2>/dev/null | head -n1)"
     conf="${XDG_CONFIG_HOME:-$HOME/.config}/hypr/hyprlock.conf"

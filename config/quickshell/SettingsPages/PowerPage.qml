@@ -278,9 +278,10 @@ Item {
         pSetTurbo.running = true
     }
 
-    // Persists the user's choices so PowerAgent can re-apply them at the next
-    // shell start. Existing keys are preserved: the page may save one control
-    // before the other one has been sampled.
+    // Persists the user's choices for the legacy page. There is no PowerAgent
+    // anymore: the active shell does not re-apply these values at startup.
+    // Existing keys are preserved: the page may save one control before the
+    // other one has been sampled.
     function saveState() {
         var data = {}
         try {
@@ -921,8 +922,8 @@ Item {
 
                 Text {
                     text: page.history.length < 2
-                        ? "Collecting samples — one is saved every 6 h while the session is running."
-                        : page.history.length + " samples · one every 6 h while the session is running"
+                        ? "Collecting samples — one is saved when this page is opened."
+                        : page.history.length + " samples · one per page opening"
                     color: Theme.textDim
                     font.family: Theme.fontFamily
                     font.pixelSize: 10

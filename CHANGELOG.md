@@ -251,9 +251,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `PowerAgent.qml`, `SettingsCornerTrigger.qml` and `NotepadWindow.qml` were
   removed from both the new Quickshell shell and the legacy fallback; the
-  `SUPER+N` notepad bind is gone too. See
-  `docs/debian-adaptations.md` §22. The new Settings panel is the upstream one
-  (no Debian Power/Monitors/Configs pages or CPU MODE).
+  `SUPER+N` notepad bind is gone too. The new Settings panel is the upstream one
+  (no Debian Power/Monitors/Configs pages or CPU MODE), and the legacy
+  `SettingsPages/PowerPage.qml` is manual-only: the charge limit and Turbo
+  choice in `~/.config/quickshell/state/power.json` are no longer re-applied at
+  shell start (the page still writes them when used). The Unreleased Added/Changed entries above that describe the CPU MODE
+  selector, the Power page and its Waybar integration document the state before
+  this removal. See `docs/debian-adaptations.md` §22 and `docs/power.md`.
 - The wlogout power menu and its `SUPER+ºª` bind were removed. The Quickshell
   PowerMenu (`SUPER+SHIFT+E`, the Waybar power icon and the top-right hot
   corner) remains as the single power/lock menu. This also drops the

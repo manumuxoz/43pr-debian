@@ -63,6 +63,7 @@ Scope {
 
     // PAM service from /etc/pam.d ("login" doesn't depend on hyprlock being installed)
     readonly property string pamConfig: "login"
+    property string lastPamMessage: ""
 
     // Fingerprint-only PAM service (contains pam_fprintd, never pam_unix).
     // Password auth stays in the separate "login" conversation above, so the
@@ -106,6 +107,7 @@ Scope {
     readonly property string imgDir: Quickshell.env("HOME") + "/.config/quickshell/assets/imgs"
     readonly property string pfpCustom: imgDir + "/pfp_custom"
     readonly property string pfpDefault: imgDir + "/pfp3.png"
+    property bool pfpCustomExists: false
     readonly property string sysUser: Quickshell.env("USER") || ""
     readonly property string userDisplay: (cfg.userText !== "" && ownUser) ? cfg.userText : activeUser
 
@@ -562,8 +564,16 @@ Scope {
             if (event.name === "activelayout") root.refreshKb()
         }
     }
+    // test -f follows the pfp_custom symlink; the picture source only references
+    // the custom file after it is confirmed to exist.
+    Process {
+        id: pfpCheck
+        command: ["sh", "-c", "test -f \"$1\"", "sh", root.pfpCustom]
+        onExited: exitCode => root.pfpCustomExists = exitCode === 0
+    }
     Component.onCompleted: {
         refreshKb()
+        pfpCheck.running = true
         if (startAction !== "") dispatch(startAction)
         if (!busy) idleCheck.restart()   // a no-op action must not keep us loaded forever
     }
@@ -702,7 +712,9 @@ Scope {
     // lock / preview lifecycle
     // ======================================================================
     function shotPath(name) {
-        return (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/qslock-" + name + ".png"
+        const base = Quickshell.env("XDG_RUNTIME_DIR")
+            || (Quickshell.env("HOME") + "/.cache/43pr")
+        return base + "/qslock-" + name + ".png"
     }
 
     function pickScreen() {
@@ -716,6 +728,7 @@ Scope {
 
     function resetInput() {
         fingerprint.reset()
+        lastPamMessage = ""
         buffer = ""
         failed = false
         checking = false
@@ -754,9 +767,10 @@ Scope {
         refreshWeather()
         shotMode = mode
         const names = Quickshell.screens.map(s => s.name)
-        const dir = Quickshell.env("XDG_RUNTIME_DIR") || "/tmp"
+        const dir = Quickshell.env("XDG_RUNTIME_DIR")
+            || (Quickshell.env("HOME") + "/.cache/43pr")
         shot.command = ["sh", "-c",
-            "d=\"$1\"; shift; for o in \"$@\"; do grim -o \"$o\" \"$d/qslock-$o.png\" & done; wait",
+            "d=\"$1\"; mkdir -p \"$d\"; shift; for o in \"$@\"; do grim -o \"$o\" \"$d/qslock-$o.png\" & done; wait",
             "sh", dir].concat(names)
         shot.running = true
     }
@@ -871,16 +885,19 @@ Scope {
         user: root.activeUser
 
         onPamMessage: {
+            if (pam.message !== "") root.lastPamMessage = pam.message
             if (this.responseRequired)
                 this.respond(root.buffer)
         }
         onCompleted: result => {
             if (result === PamResult.Success) {
                 authWatchdog.stop()
+                root.lastPamMessage = ""
                 root.unlock()
                 return
             }
-            root.failAuth((pam.message && pam.message !== "") ? pam.message : "Authentication failed")
+            // Quickshell clears pam.message before onCompleted; use the saved one.
+            root.failAuth(root.lastPamMessage !== "" ? root.lastPamMessage : "Authentication failed")
         }
         onError: root.failAuth("Authentication error")
     }
@@ -1845,7 +1862,7 @@ Scope {
                         anchors.fill: parent
                         property bool useDefault: false
                         source: root.ownUser
-                                ? "file://" + (useDefault ? root.pfpDefault : root.pfpCustom)
+                                ? "file://" + ((useDefault || !root.pfpCustomExists) ? root.pfpDefault : root.pfpCustom)
                                 : ""
                         sourceSize: Qt.size(512, 512)
                         fillMode: Image.PreserveAspectCrop
@@ -2004,11 +2021,15 @@ Scope {
                 id: fpRow
                 visible: root.fpShowStatus
                 anchors.horizontalCenter: parent.horizontalCenter
-                y: field.y + field.height + Math.max(6, 8 * lv.ui)
+                // Account for the input field's scale transform.
+                y: field.y + field.height / 2 + (field.height * field.scale) / 2
+                   + Math.max(6, 8 * lv.ui)
                 width: Math.min(lv.width * 0.72,
                                 fpIcon.implicitWidth + 7 * lv.ui + fpText.implicitWidth)
                 height: Math.max(fpIcon.implicitHeight, fpText.implicitHeight)
-                opacity: lv.pInput
+                // The status must be visible on an idle lock screen; otherwise
+                // the user cannot discover that fingerprint auth is armed.
+                opacity: root.fpShowStatus ? 1 : lv.pInput
 
                 Text {
                     id: fpIcon
@@ -2039,6 +2060,7 @@ Scope {
                 }
                 MouseArea {
                     anchors.fill: parent
+                    enabled: root.fpShowStatus
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {

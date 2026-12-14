@@ -1,5 +1,6 @@
 #!/bin/sh
-# One-time setup for the privileged controls in Settings → System / Power:
+# One-time setup for the legacy/manual privileged controls (no active
+# Settings page in the upstream shell):
 #
 #   - CPU MODE selector (ACPI platform_profile)
 #   - Turbo Boost toggle (intel_pstate/no_turbo)
@@ -42,7 +43,7 @@ tmp="$(mktemp /etc/sudoers.d/.43pr-power.XXXXXX)"
 trap 'rm -f "$tmp"' EXIT
 
 cat >"$tmp" <<EOF
-# 43pr-debian: passwordless power controls from Settings → System / Power.
+# 43pr-debian: passwordless power controls for the legacy/manual pages.
 $target_user ALL=(root) NOPASSWD: /usr/bin/tee /sys/firmware/acpi/platform_profile, \\
     /usr/bin/tee /sys/devices/system/cpu/intel_pstate/no_turbo, \\
     /usr/bin/tee /sys/class/power_supply/BAT0/charge_control_end_threshold
@@ -61,5 +62,5 @@ if [ -e "$legacy" ]; then
 fi
 
 echo "Installed $rule for user $target_user."
-echo "Controls enabled: CPU MODE, Turbo Boost and the battery charge limit."
+echo "Controls enabled for legacy/manual use: CPU MODE, Turbo Boost and the battery charge limit."
 echo "Re-run this script after moving the repository or changing your username."

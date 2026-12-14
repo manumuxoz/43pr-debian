@@ -4,19 +4,28 @@
 - **Config**: `~/.config/hypr/keybinds.lua`
 - **Recargar tras editar**: `hyprctl reload`
 - **Layout de teclado**: `es` (afecta a los binds de teclas especiales, ver **Notas**)
-- **Total**: 99 binds activos
+- **Shell activo**: Quickshell upstream (barra, launcher, sidepanel, Ajustes y bloqueo)
 
 > Algunas filas agrupan varios binds (los rangos 1–9 / 0 de workspaces).
+
+> **Barra y bloqueo:** `SUPER+SHIFT+W` muestra/oculta la barra de Quickshell y
+> `SUPER+SHIFT+Tab` bloquea con el lock de Quickshell. Waybar, wofi y hyprlock
+> ya no forman parte del escritorio activo: quedan como fallback/recovery
+> (`~/.local/bin/gui-switch.sh legacy`, ver **Fallback legacy**). Wofi solo se
+> sigue usando en el menú de opacidad de `SUPER+O`.
 
 ## Lanzadores / aplicaciones
 
 | Atajo | Acción |
 | --- | --- |
 | `SUPER + T` | Terminal — kitty |
-| `SUPER + D` | Menú de aplicaciones — wofi `--show drun` (si wofi ya está abierto, lo cierra) |
+| `SUPER + D` | Launcher de Quickshell en modo aplicaciones (`qs ipc call launcher apps`; repetir el atajo lo cierra) |
+| `SUPER + GRAVE` (tecla grave, junto al 1) | Sidepanel de Quickshell (`qs ipc call sidepanel toggle`) |
 | `SUPER + E` | Gestor de archivos — Thunar |
 | `SUPER + ALT + E` | Ranger (TUI) en kitty — complemento de Thunar |
-| `SUPER + ALT + SHIFT + S` | Spotify TUI — spotatui en kitty |
+| `SUPER + ALT + SHIFT + S` | Spote — reproductor de música TUI en kitty |
+| `SUPER + ALT + M` | Spotify — cliente de escritorio (`scripts/spotify.sh`) |
+| `SUPER + ALT + R` | REM 1.2.2 — editor de requisitos |
 | `SUPER + B` | Navegador — firefox |
 
 > Thunar usa kitty en «Abrir terminal aquí» y «Abrir Ranger aquí» (acciones
@@ -67,7 +76,7 @@
 | `SUPER + ALT + 0` | Enviar todas las ventanas del escritorio actual al workspace 10 |
 | `SUPER + ALT + S` | Enviar todas las ventanas del escritorio actual al scratchpad (`special:scratch`) |
 
-> `SUPER + ALT + N` mueve todas las ventanas del escritorio en el que estás
+> `SUPER + ALT + 1…0` mueve todas las ventanas del escritorio en el que estás
 > (incluidas las que están en segundo plano o en otro monitor) al escritorio
 > elegido y cambia el foco a ese destino; con `S` se muestra el scratchpad.
 > Si el destino está vacío se conserva la distribución de origen (árbol de
@@ -146,10 +155,16 @@ Funcionan también con la pantalla bloqueada (`locked`).
 
 | Atajo | Acción |
 | --- | --- |
-| `SUPER + Supr (Delete)` | Captura del **monitor con el foco** (`grim -o`) → `~/Imágenes/Capturas de pantalla/<fecha-hora>.png`; copia al portapapeles (`wl-copy`) y notificación OSD (`qs ipc call screenshot notify`, tolerante a fallos); wrapper `~/.config/hypr/scripts/screenshot.sh` |
-| `Fn + F11` (ASUS) | Captura de **área**: la tecla de captura del portátil emite `KEY_SELECTIVE_SCREENSHOT` (`Asus WMI hotkeys`) → `XF86SelectiveScreenshot`; funciona aunque queden Super/Shift pulsados (`ignore_mods`). El firmware también envía `Super+Shift+S`, que se ignora para no mover la ventana al scratchpad; selección con `slurp` + `grim -g` → mismo flujo (archivo, portapapeles, notificación); `Esc` cancela sin guardar; wrapper `~/.config/hypr/scripts/screenshot.sh area` |
+| `Delete` (sin modificadores) | Captura del **monitor con el foco** (`grim -o`) → `~/Imágenes/Capturas de pantalla/<fecha-hora>.png`; copia al portapapeles (`wl-copy`) y notificación OSD (`qs ipc call screenshot notify`); guardado y copia se controlan con `~/.config/quickshell/state/screenshot.conf` |
+| `SUPER + Supr (Delete)` o `SHIFT + Supr` | Captura de **área**: `slurp` + `grim -g` → mismo flujo (archivo, portapapeles, notificación); `Esc` cancela sin guardar; wrapper `~/.config/hypr/scripts/screenshot-area.sh` |
 | `SUPER + CTRL + Supr (Delete)` | Captura de área + anotación: `slurp` + `grim` a un temporal y editor **swappy** (flechas, texto, difuminado); `Ctrl+S` guarda en `~/Imágenes/Capturas de pantalla/` y `Ctrl+C` copia al portapapeles; wrapper `screenshot.sh annotate` |
+| `Fn + F11` (ASUS) | Captura de **área**: la tecla de captura del portátil emite `KEY_SELECTIVE_SCREENSHOT` (`Asus WMI hotkeys`) → `XF86SelectiveScreenshot`; funciona aunque queden Super/Shift pulsados (`ignore_mods`). El firmware también envía `Super+Shift+S`, que se ignora para no mover la ventana al scratchpad; wrapper `~/.config/hypr/scripts/screenshot.sh area` |
+| `SHIFT + F12` | OCR de un área: `slurp` + `grim` + `tesseract`, copia el texto al portapapeles y muestra el resultado en el OSD; idiomas en `~/.config/quickshell/state/ocr.conf` (`OCR_LANG` los fuerza); wrapper `~/.config/hypr/scripts/ocr-area.sh` |
 | `SUPER + R` | Grabar/parar con wf-recorder (monitor con el foco, audio por defecto) → `~/Vídeos/Grabaciones de la pantalla/rec-<fecha-hora>.mp4` (carpeta XDG de vídeos, la misma que usaba GNOME); wrapper `~/.local/bin/screen-record.sh` con PID en `/tmp/osu-rec.pid`; al parar espera a finalizar el MP4 antes de notificar. Mientras grabas se muestra un indicador REC arriba a la derecha (`RecorderOSD.qml`) |
+
+> El bind de monitor completo usa `shot_key` sin `mainMod`: por eso es `Delete`
+> a secas. `SUPER+Delete` y `SHIFT+Delete` están duplicados en `keybinds.lua`
+> y ambos hacen la captura de área.
 
 ## Cámara (webcam)
 
@@ -170,30 +185,61 @@ Funcionan también con la pantalla bloqueada (`locked`).
 
 | Atajo | Acción |
 | --- | --- |
-| `SUPER + V` | Historial del portapapeles — cliphist + wofi (toggle) |
+| `SUPER + V` | Historial del portapapeles — launcher de Quickshell en modo clipboard (`qs ipc call launcher clipboard`), con el historial de cliphist |
 | `SUPER + X` | Cambiar al siguiente layout de teclado |
 | `SUPER + SHIFT + D` | Alternar tema claro/oscuro (`theme.py toggle`) |
-| `SUPER + P` | Selector de color — `hyprpicker -a` (copia el color HEX al portapapeles; hyprpicker 0.4.7 instalado) |
+| `SUPER + SHIFT + C` | Selector de color — ColorPicker de Quickshell (`qs ipc call colorpicker toggle`) |
+| `SUPER + P` | Selector de color — el mismo ColorPicker de Quickshell (alias) |
 | `SUPER + SHIFT + P` | Luz nocturna on/off — `~/.config/hypr/scripts/nightlight-toggle.sh` (hyprsunset 0.4.0; 4000 K por defecto, temperatura compartida con Ajustes → Display y guardada; `NIGHTLIGHT_TEMP` la fuerza al activar) |
 | `SUPER + O` | Menú de opacidad (wofi): la primera entrada cambia el ámbito (**ventana activa**, por defecto, o **todas las ventanas**) y las demás aplican un preset. La ventana activa se ajusta al instante (sin recargar); el ámbito global se guarda en `~/.local/state/hypr/opacity.lua` y recarga Hyprland. Toggle: repetir el atajo cierra el menú |
+| `SUPER + ALT + O` | Launcher de Quickshell en modo opacidad (`qs ipc call launcher opacity`) |
 | `SUPER + SHIFT + O` | Ciclo de opacidad de la **ventana activa**: 100 → 90 → 80 → 70 → 60 → 50 → 40 → 100 % (`opacity.sh window-cycle`), sin abrir menú |
-| `SUPER + G` | Conmutador de escritorios — wofi con todos los escritorios, nº de ventanas y apps; eliges y salta (toggle: repetir el atajo cierra el menú) |
-| `SUPER + W` | Fondos de pantalla — quickshell hyprquickpaper |
-| `SUPER + I` | Panel de ajustes — quickshell settings |
-| `SUPER + N` | Bloc de notas — widget de notas (Quickshell), autoguardado; `Ctrl+Shift+S` = «guardar como…» en cualquier ruta (toggle) |
-| `SUPER + SHIFT + T` | Tareas y recordatorios — widget Todo (Quickshell): tareas con recordatorio (`30s`, `45m`, `2h`, `1d`, `14:30`, `tomr 9am`…), avisa con `notify-send` (toggle) |
+| `SUPER + W` | Fondos de pantalla — selector de Quickshell (`modules/wallpapers`, vía `~/.local/bin/wallpaper-picker.sh`) |
+| `SUPER + I` | Ajustes de Quickshell (`qs ipc call settings toggle`): panel upstream con System, Audio, Display, Keybinds, Themes, Bar, Appearance, Side Panel, Launcher, Widgets, Input, Network, Bluetooth, Storage y Updates. Sin Power, Monitors, Configs ni CPU MODE |
+| `SUPER + ALT + C` | Tareas y recordatorios — widget Todo de Quickshell (toggle) |
+| `SUPER + SHIFT + T` | Tareas y recordatorios — el mismo widget Todo (atajo fijo): tareas con recordatorio (`30s`, `45m`, `2h`, `1d`, `14:30`, `tomr 9am`…), avisa con `notify-send` |
 | `SUPER + SHIFT + M` | Panel de medios — MediaOSD de Quickshell (carátula, controles, cava; cualquier reproductor MPRIS) |
-| `SUPER + SHIFT + N` | Panel de notificaciones — Quickshell: toasts, historial persistente, No Molestar y sonido; clic en la campana también lo abre |
+| `SUPER + SHIFT + N` | Panel de notificaciones — Quickshell: toasts, historial persistente, No Molestar y sonido |
+| `SUPER + M` | Silenciar/desilenciar el micrófono por defecto y actualizar el indicador del OSD |
 | `SUPER + ALT + W` | Fondo aleatorio — elige una imagen de `~/Imágenes/Wallpapers`; actualiza la imagen y el fondo de bloqueo/login, pero no recolorea el tema; `random-wallpaper.sh` |
-| `SUPER + SHIFT + E` | Menú de energía — PowerMenu de Quickshell (apagar, reiniciar, suspender, cerrar sesión, hibernar) con estado propio; el icono ⏻ de Waybar y la esquina superior derecha (hot corner) abren este mismo menú |
-| `SUPER + SHIFT + Tab` | Bloquear la pantalla — hyprlock |
+| `SUPER + SHIFT + E` | Menú de energía — PowerMenu de Quickshell (apagar, reiniciar, suspender, cerrar sesión, hibernar) con estado propio; el icono de encendido de la barra abre el mismo menú |
+| `SUPER + SHIFT + Tab` | Bloquear la pantalla — lock de Quickshell (`qs ipc call lock lock`) |
 | `SUPER + Tab` | Alternar entre el escritorio actual y el anterior utilizado |
 | `SUPER + ALT + Tab` | Alternar entre la ventana actual y la anterior (equivale a `focuscurrentorlast`) |
-| `SUPER + SHIFT + W` | Mostrar/ocultar waybar |
-| Clic en la campana de Waybar | Abre el panel de notificaciones de Quickshell; clic derecho activa/desactiva No Molestar; clic central limpia el historial |
-| Clic en el contador de tareas de Waybar | Abre el widget Todo; el indicador solo aparece si hay tareas pendientes (en rojo si algún recordatorio venció) |
+| `SUPER + SHIFT + W` | Mostrar/ocultar la barra de Quickshell (`qs ipc call bar toggle`) |
 | `SUPER + teclado numérico −` | Zoom del cursor −0.3 (repetible; bind por keycode, funciona en cualquier layout) |
 | `SUPER + teclado numérico +` | Zoom del cursor +0.3 (repetible; bind por keycode, funciona en cualquier layout) |
+
+## Barra de Quickshell
+
+La barra activa es la de Quickshell (arriba por defecto; posición, estilo y
+módulos se cambian en Ajustes → Bar). Sus iconos abren:
+
+| Acción | Resultado |
+| --- | --- |
+| Clic en el icono de notificaciones | Panel de notificaciones; el badge muestra el número de notificaciones |
+| Clic derecho en notificaciones | Activar/desactivar No Molestar |
+| Clic en el icono de Ajustes | Abrir Ajustes (`qs ipc call settings toggle`) |
+| Clic en el icono de encendido | Menú de energía; clic derecho abre Ajustes → Apariencia |
+| Tooltip de la batería | Porcentaje, estado de carga y tiempo restante (UPower) |
+
+## Fallback legacy
+
+El shell Quickshell upstream es el activo. Waybar, wofi y el shell QML legacy
+solo se usan como emergencia; no se arrancan automáticamente.
+
+| Atajo | Acción |
+| --- | --- |
+| `SUPER + ALT + SHIFT + F12` | `~/.local/bin/gui-switch.sh legacy`: para el shell Quickshell, arranca el shell QML legacy y Waybar (a través de `waybar-start.sh`) |
+| `SUPER + ALT + SHIFT + F11` | `~/.local/bin/gui-switch.sh new`: vuelve al shell Quickshell upstream y para Waybar |
+
+- En el fallback, Waybar sustituye a la barra de Quickshell y wofi vuelve a
+  actuar como lanzador/menús. El puente `waybar-ipc-shim.py` mantiene los clics
+  de workspace de Waybar funcionando con Hyprland 0.55 (ver
+  [`docs/waybar-hyprland-lua-shim.md`](../../docs/waybar-hyprland-lua-shim.md)).
+- `hyprlock` sigue instalado solo para recuperación manual: ejecuta `hyprlock`
+  desde una terminal o TTY si el lock de Quickshell fallara. No tiene atajo
+  propio; `SUPER+SHIFT+Tab` siempre usa el lock de Quickshell.
 
 ## Notas y avisos
 
@@ -203,9 +249,9 @@ Estado tras la revisión de `keybinds.lua` con Hyprland 0.55.2 (config Lua):
 2. **Notificación de capturas (quickshell)**: si el shell está arrancando, `qs ipc call screenshot notify` puede responder `Not ready to accept queries yet.`; el bind lo tolera (`|| true`) y la captura + copiado no se ven afectados.
 3. **Grabadora**: `gpu-screen-recorder` no está empaquetado en Debian; se usa `wf-recorder` extraído manualmente en `~/.local/opt/wf-recorder` y el wrapper `~/.local/bin/screen-record.sh` (sin sudo, con las libs ffmpeg/pulse del sistema). Los vídeos van a `$(xdg-user-dir VIDEOS)/Grabaciones de la pantalla` (`~/Vídeos/Grabaciones de la pantalla/`), no a `~/Videos`; si la grabación no arranca o no genera fichero, la notificación lo indica y el log está en `/tmp/wf-recorder.log`.
 4. **Teclas de brillo**: Fn+F4/Fn+F5 llegan por el dispositivo ACPI **Video Bus** (no por el teclado interno); antes de añadir los binds no había nada escuchándolas y no hacían nada. El brillo se ajusta con `brightnessctl` (`intel_backlight`, 5 % por pulsación) y también funciona con la pantalla bloqueada (`locked`).
-5. **Utilidades instaladas**: `SUPER + P` (`hyprpicker` 0.4.7) y
-   `SUPER + SHIFT + P` (`hyprsunset` 0.4.0) ya están instalados y funcionan
-   (binarios en `/usr/bin/hyprpicker` y `/usr/bin/hyprsunset`).
+5. **Utilidades instaladas**: `hyprpicker` 0.4.7 y `hyprsunset` 0.4.0
+   están instalados (binarios en `/usr/bin/hyprpicker` y `/usr/bin/hyprsunset`);
+   el ColorPicker de Quickshell usa `hyprpicker` por debajo.
 6. **Capturas de área y overlay de `slurp`**: la guía de selección usa blanco
    translúcido sobre un velo oscuro (sin tinte rojo). Tras soltar la selección,
    `screenshot.sh` espera 200 ms antes de lanzar `grim`; sin esa espera,

@@ -54,16 +54,25 @@ The three-finger workspace swipe gesture is also configured there.
 
 ## Battery / power
 
-- Waybar shows `BAT0` and `ADP1` (fixed in `~/.config/waybar/config.jsonc`).
-- `BAT0` exposes `charge_control_end_threshold`, so **Settings → Power** can
-  enforce the ASUS Battery Health Charging presets (60/80/100 %). Writing it
-  needs the narrow NOPASSWD rule from `scripts/install-power-sudoers.sh`.
-- `intel_pstate/no_turbo` is also exposed; the Power page uses it for the Turbo
-  Boost toggle. There is no `energy_*` counter on this battery: health is
-  computed from `charge_full / charge_full_design`.
-- Health history is logged to `~/.local/state/43pr/battery-history.jsonl` every
-  six hours while the Quickshell session runs; see
-  [`docs/power.md`](power.md) (Spanish: [`docs/power.es.md`](power.es.md)).
+- The active Quickshell bar reads the battery through UPower
+  (`UPower.devices`, `isLaptopBattery`), so this unit's `BAT0` is selected
+  automatically; the tooltip shows percentage, charging state and time to
+  empty/full. The legacy Waybar module (fallback only) pins `BAT0` and `ADP1`
+  in `~/.config/waybar/config.jsonc`.
+- `BAT0` exposes `charge_control_end_threshold`, so the ASUS Battery Health
+  Charging presets (60/80/100 %) can be written from the **legacy
+  Settings → Power** page or with `battery-health.py limit`. Writing it needs
+  the narrow NOPASSWD rule from `scripts/install-power-sudoers.sh`.
+- `intel_pstate/no_turbo` is also exposed; the legacy Power page uses it for
+  the Turbo Boost toggle. There is no `energy_*` counter on this battery:
+  health is computed from `charge_full / charge_full_design`.
+- The active upstream Settings panel has no Power page, and `PowerAgent` was
+  removed, so no battery sample is logged automatically. The history in
+  `~/.local/state/43pr/battery-history.jsonl` (three-year retention) is only
+  written by `battery-health.py record` or while the legacy Power page is open;
+  see [`docs/power.md`](power.md) (Spanish:
+  [`docs/power.es.md`](power.es.md)) and the legacy Power page in
+  `~/.local/bin/gui-switch.sh legacy`.
 - `suspend-if-on-battery.sh` (hypridle timeout) only suspends when no charger
   is online; it checks `ADP1` and USB-C power sources (`type=USB`).
 - This machine has no swap configured. `scripts/install-zram.sh` sets up
@@ -92,6 +101,6 @@ The three-finger workspace swipe gesture is also configured there.
 ## Other
 
 - The wallpaper folder defaults to `~/Imágenes/Wallpapers` (Spanish locale) in
-  `~/.config/quickshell/hyprquickpaper/config.json`.
+  `~/.config/quickshell/modules/wallpapers/config.json`.
 - `SUPER+R` screen recording expects `wf-recorder` under `~/.local/opt`
   (not packaged in Debian; see `SHORTCUTS.md`).

@@ -1,7 +1,8 @@
 # 43pr-debian — package reference (Debian 13 "trixie")
 #
-# Versions tested: Hyprland 0.55.2, Quickshell 0.3.0, Waybar 0.12.0,
-# greetd 0.10.3, hyprlogin 0.3.0 (custom build, see docs/hyprlogin.md).
+# Versions tested: Hyprland 0.55.2, Quickshell 0.3.0, Waybar 0.12.0 (legacy
+# fallback only), greetd 0.10.3, hyprlogin 0.3.0 (custom build, see
+# docs/hyprlogin.md).
 #
 # Repositories used:
 #   deb http://deb.debian.org/debian trixie main contrib non-free-firmware
@@ -30,10 +31,12 @@ sudo apt install -t trixie-backports \
 # ---------------------------------------------------------------------------
 # Desktop / bar / launchers (trixie stable)
 # ---------------------------------------------------------------------------
-# waybar 0.12.0 — needs the IPC shim, see docs/waybar-hyprland-lua-shim.md
+# waybar 0.12.0 — legacy fallback only (gui-switch.sh legacy); needs the IPC
+#   shim, see docs/waybar-hyprland-lua-shim.md
+# wofi — legacy launcher/scripts; the active shell uses the Quickshell launcher
 # swaybg is the wallpaper backend (hyprpaper 0.8.4 crashes on re-apply)
-# imagemagick: hyprquickpaper cache + lock wallpaper generation. Opcional:
-#   sin él, ambas tareas usan Pillow (python3-pil) como respaldo.
+# imagemagick: hyprquickpaper cache + lock wallpaper generation. Optional:
+#   without it, both tasks fall back to Pillow (python3-pil).
 # mpv + ffmpeg: reproducción de medios y la cámara web
 #   (config/hypr/scripts/camera.sh — vista previa con mpv y foto/grabación;
 #   ver SHORTCUTS.md).
@@ -118,9 +121,10 @@ sudo apt install fonts-jetbrains-mono   # base font; Nerd glyphs are manual
 # ---------------------------------------------------------------------------
 # Power / performance (optional)
 # ---------------------------------------------------------------------------
-# The Settings → Power page needs no extra packages: it reads sysfs and, for
-# the charge limit and Turbo toggle, uses the narrow sudoers rule from
-# scripts/install-power-sudoers.sh.
+# The legacy Settings → Power page needs no extra packages: it reads sysfs and,
+# for the charge limit and Turbo toggle, uses the narrow sudoers rule from
+# scripts/install-power-sudoers.sh. The active upstream Settings panel has no
+# Power page and no CPU MODE selector.
 #
 # systemd-zram-generator: compressed RAM swap. Recommended on machines without
 #   a swap partition; scripts/install-zram.sh installs and configures it.
@@ -128,8 +132,22 @@ sudo apt install fonts-jetbrains-mono   # base font; Nerd glyphs are manual
 # systemd-oomd: last-resort cgroup OOM killer before the desktop freezes.
 # powertop: read-only power diagnostics (already useful without tuning).
 # irqbalance/tlp/tuned: alternatives to power-profiles-daemon. Do not run them
-#   together with PPD or with the manual CPU MODE selector.
+#   together with PPD or with the legacy CPU MODE selector.
 sudo apt install systemd-zram-generator thermald systemd-oomd powertop
+
+# ---------------------------------------------------------------------------
+# Locally built tools and apt fallbacks (comments only)
+# ---------------------------------------------------------------------------
+# The active shell expects real awww, mpvpaper and gpu-screen-recorder built
+# under ~/.local, plus local tesseract/pactl wrappers in ~/.local/bin (see
+# docs/debian-adaptations.md §22). They are not packaged in trixie. If a local
+# copy is missing, these apt packages provide the same commands:
+#   pulseaudio-utils                  -> pactl (Audio settings page)
+#   tesseract-ocr + tesseract-ocr-spa -> tesseract + Spanish language data (OCR)
+#   socat                             -> config/hypr/scripts/live-wallpaper-pause.sh
+# Example: sudo apt install pulseaudio-utils tesseract-ocr tesseract-ocr-spa socat
+# Do not turn this into a pacman/AUR list: the upstream Updates/Storage/Keybinds
+# pages still mention Arch tooling, but this file is Debian package management.
 
 # ---------------------------------------------------------------------------
 # Optional extras NOT packaged in Debian

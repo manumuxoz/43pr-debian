@@ -286,7 +286,7 @@ Scope {
         case "clip":
             Quickshell.execDetached(["sh", "-c", 'cliphist decode "$1" | wl-copy', "sh", it.payload]);
             break;
-        case "opacity": Quickshell.execDetached(["bash", expand(cfg.opacityScript), String(it.payload)]); break;
+        case "opacity": Quickshell.execDetached(["bash", expand(cfg.opacityScript), "global", String(it.payload)]); break;
         }
     }
     function openSettings() { Quickshell.execDetached(["qs", "ipc", "call", "settings", "launcher"]); }

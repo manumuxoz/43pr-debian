@@ -52,8 +52,10 @@ hl.on("hyprland.start", function()
     hl.exec_cmd(os.getenv("HOME") .. "/.config/hypr/scripts/wallpaper-restore.sh")
     hl.exec_cmd(os.getenv("HOME") .. "/.config/hypr/scripts/live-wallpaper-pause.sh")
 
-    -- New Quickshell shell. QSG_RENDER_LOOP=basic keeps the port's lower power
-    -- use; remove it if the new animations look choppy.
+    -- New Quickshell shell. Kill helper children left by a previous instance
+    -- (playerctl --follow leaks on restart) before starting. QSG_RENDER_LOOP=basic
+    -- keeps the port's lower power use; remove it if animations look choppy.
+    hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/qs-cleanup.sh")
     hl.exec_cmd("sleep 2 && QS_ICON_THEME=Papirus QSG_RENDER_LOOP=basic qs")
 end)
 

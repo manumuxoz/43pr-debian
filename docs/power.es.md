@@ -1,21 +1,31 @@
 # Energía, salud de la batería y rendimiento
 
-Esta página cubre las herramientas de salud de la batería añadidas a
-Quickshell, la instalación opcional de zram y la auditoría de rendimiento de
-solo lectura. Todo es opcional: el escritorio funciona sin ello.
+Esta página cubre la página Power legacy, la CLI de salud de la batería, la
+instalación opcional de zram y la auditoría de rendimiento de solo lectura.
+Todo es opcional: el escritorio funciona sin ello.
 
-## Ajustes → Power
+> **Estado (2026-12-14):** el shell activo usa el panel de Ajustes upstream, que
+> no tiene páginas Power, Monitors ni Configs, ni selector CPU MODE. Todo lo
+> descrito en «Ajustes → Power legacy» existe solo en el fallback legacy
+> (`~/.local/bin/gui-switch.sh legacy`). `PowerAgent` se eliminó, así que el
+> límite de carga y Turbo Boost ya no se reaplican al iniciar el shell; el
+> hardware conserva sus valores actuales. La CLI de abajo sigue funcionando en
+> el shell activo.
 
-La página Power (segunda entrada de la barra lateral de ajustes) muestra:
+## Ajustes → Power legacy
+
+La página Power legacy (segunda entrada de su barra lateral de ajustes) muestra:
 
 - **Carga y autonomía** — porcentaje, estado de carga, voltaje, corriente,
   potencia y tiempo restante o hasta llenarse.
 - **Salud de la batería** — `charge_full / charge_full_design`, desgaste,
   ciclos y capacidad resultante en Ah/Wh. Notas: `EXCELLENT` ≥ 90 %,
   `GOOD` ≥ 80 %, `FAIR` ≥ 70 %, `POOR` por debajo.
-- **Historial de salud** — se guarda una muestra cada seis horas mientras la
-  sesión está en marcha en `~/.local/state/43pr/battery-history.jsonl`
-  (retención de tres años). La gráfica muestra los últimos 180 días.
+- **Historial de salud** — `PowerAgent` guardaba una muestra cada seis horas en
+  `~/.local/state/43pr/battery-history.jsonl` (retención de tres años). El
+  agente ya no existe, así que el shell activo no registra automáticamente;
+  ejecuta `battery-health.py record` o abre la página legacy. La gráfica muestra
+  los últimos 180 días.
 - **Límite de carga** — 60 %, 80 % o 100 % en baterías que exponen
   `charge_control_end_threshold` (ASUS Battery Health Charging). 60–80 %
   reduce mucho el desgaste si el portátil suele estar enchufado; 100 % mantiene
@@ -27,23 +37,26 @@ La página Power (segunda entrada de la barra lateral de ajustes) muestra:
   paquete, ventilador (si el firmware lo expone), eventos de throttling desde
   el arranque y dispositivos swap/zram.
 
-El perfil de CPU sigue en **Ajustes → System → CPU MODE**, junto a las gráficas
-de CPU/GPU/RAM. CPU MODE escribe el `platform_profile` ACPI (límites de potencia
-y política de ventilador del firmware); Linux mantiene el gobernador `powersave`
-y EPP `balance_performance`, que sigue subiendo al turbo máximo cuando hace
-falta. Turbo Boost es el interruptor de hardware independiente de arriba.
+El selector de perfil de CPU también es solo legacy: **Ajustes → System → CPU
+MODE legacy**, junto a las gráficas de CPU/GPU/RAM. CPU MODE escribe el
+`platform_profile` ACPI (límites de potencia y política de ventilador del
+firmware); Linux mantiene el gobernador `powersave` y EPP
+`balance_performance`, que sigue subiendo al turbo máximo cuando hace falta.
+Turbo Boost es el interruptor de hardware independiente de arriba. El panel de
+Ajustes upstream activo no tiene página CPU MODE.
 
 El límite de carga y la elección de Turbo se guardan en
-`~/.config/quickshell/state/power.json`. El nuevo panel upstream ya no incluye
-la página Power ni `PowerAgent`, así que estos valores no se reaplican
-automáticamente al iniciar el shell; el hardware conserva los valores actuales
-hasta que se cambien. La antigua página Power solo queda en el fallback legacy
-(`gui-switch.sh legacy`).
+`~/.config/quickshell/state/power.json` desde la página legacy. No se reaplican
+automáticamente al iniciar el shell, porque `PowerAgent` se eliminó; el hardware
+conserva sus valores actuales hasta que se cambien. La antigua página Power solo
+queda en el fallback legacy (`gui-switch.sh legacy`), y el panel de Ajustes
+upstream activo no la incluye.
 
 ### Configuración privilegiada (una sola vez)
 
-El límite de carga y el interruptor de Turbo escriben archivos de sysfs.
-Instala una vez la regla sudoers estrecha:
+El límite de carga y el interruptor de Turbo legacy escriben archivos de sysfs.
+Instala una vez la regla sudoers estrecha si usas esa página o el comando
+`limit` de la CLI:
 
 ```bash
 sudo bash scripts/install-power-sudoers.sh
@@ -55,7 +68,7 @@ Permite exactamente tres escrituras mediante `sudo -n /usr/bin/tee`:
 Vuelve a ejecutarlo si actualizas desde una versión que usaba
 `install-cpu-profile-sudoers.sh`; la regla antigua se elimina sola.
 
-El módulo de batería de Waybar abre la página al hacer clic.
+El módulo de batería de Waybar (solo fallback legacy) abre Ajustes → System al hacer clic.
 
 ## CLI de salud de la batería
 
@@ -159,9 +172,11 @@ Son decisiones de sistema; el repositorio no las aplica:
   los valores por defecto.
 - **Un solo dueño de la energía** — no ejecutes a la vez
   `power-profiles-daemon`, TLP, `tuned` y escrituras manuales de
-  `platform_profile`. En este equipo PPD está inactivo y **Ajustes → System →
-  CPU MODE** es el dueño del perfil. Si activas PPD, úsalo como único dueño (o
-  enmascáralo y quédate con el selector manual).
+  `platform_profile`. En este equipo PPD está inactivo. El selector CPU MODE
+  legacy puede ser el dueño del perfil mientras se usa el shell legacy; el shell
+  activo no lo gestiona, así que el valor del firmware/actual persiste hasta que
+  se cambie. Si activas PPD, úsalo como único dueño (o enmascáralo y quédate con
+  el selector manual).
 - **`powertop`** — para una segunda opinión sobre qué gasta la batería:
   `sudo powertop` (la pestaña `Tunables` lista sugerencias; revísalas una a
   una).

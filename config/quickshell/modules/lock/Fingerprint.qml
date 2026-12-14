@@ -41,6 +41,7 @@ Item {
     property bool reachedDevice: false
     property bool failed: false
     property bool suspended: false
+    property bool reachTimedOut: false
     property int errorStreak: 0
     property string message: ""
     property string lastError: ""
@@ -68,6 +69,7 @@ Item {
 
         attempting = true
         reachedDevice = false
+        reachTimedOut = false
         failed = false
         message = "Touch the fingerprint sensor"
 
@@ -95,8 +97,12 @@ Item {
         failed = true
         if (result === PamResult.MaxTries) {
             message = "Fingerprint attempts exhausted - use password"
+            suspended = true
+            return
         } else if (result === PamResult.Failed) {
             message = "Fingerprint did not match - try again"
+        } else if (reachTimedOut) {
+            message = "Fingerprint reader did not respond - try again"
         } else if (!reachedDevice) {
             message = "Fingerprint reader unavailable - use password"
         } else {
@@ -177,7 +183,7 @@ Item {
         id: pamFile
         path: fp.pamDirectory + "/" + fp.pamService
         printErrors: false
-        watchChanges: false
+        watchChanges: true
         property bool available: false
         property bool checked: false
 
@@ -205,7 +211,7 @@ Item {
         repeat: false
         onTriggered: {
             if (!fp.attempting) return
-            fp.message = "Fingerprint reader did not respond"
+            fp.reachTimedOut = true
             if (pam.active) pam.abort()
             fp.finish(PamResult.Error)
         }

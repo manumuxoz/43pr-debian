@@ -809,13 +809,13 @@ def cmd_apply(a):
         try:
             pal = json.loads(PALETTE.read_text()) if PALETTE.exists() else preset_palette("default")
             pal = merged(pal)
-            apply_palette(pal)
             st = load_state()
-            # Keep an explicit toggle choice; fall back to the palette when the
-            # state predates mode_appearance (first run / fresh install).
+            # Resolve the effective appearance BEFORE icons are generated, so a
+            # light GTK theme never gets the dark Papirus overlay (and vice versa).
             mode = st.get("mode_appearance")
             if mode not in ("dark", "light"):
                 mode = palette_appearance(pal)
+            apply_palette(pal, appearance=mode)
             st["mode_appearance"] = mode
             save_state(st)
             set_gtk_color_scheme(mode)                    # first run / install
@@ -837,6 +837,13 @@ def cmd_mode(a):
         cmd_wallpaper(argparse.Namespace(path=wp))   # reloads GTK itself
     else:
         with lock():
+            # In preset mode the palette does not change with the mode, but the
+            # generated icon overlay must follow the GTK light/dark choice.
+            try:
+                pal = merged(json.loads(PALETTE.read_text())) if PALETTE.exists() else preset_palette("default")
+                generate_icons(pal, a.value == "dark")
+            except Exception as e:
+                warn(f"icon theme generation failed: {e}")
             reload_gtk(a.value == "dark")
         print(f"theme: mode set to {a.value} (no wallpaper active; will apply on next 'wallpaper' or 'auto')")
 
