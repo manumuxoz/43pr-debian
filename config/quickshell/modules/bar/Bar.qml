@@ -774,7 +774,7 @@ Scope {
     StatsSubscription { active: root.barVisible && root.hosts("ram");  keys: ["mem"] }
     StatsSubscription { active: root.barVisible && root.hosts("gpu");  keys: ["gpu"] }
     StatsSubscription { active: root.barVisible && (root.hosts("cputemp") || root.hosts("gputemp")); keys: ["temp"] }
-    StatsSubscription { active: root.barVisible && root.hosts("netspeed"); keys: ["net"]; fast: true }
+    StatsSubscription { active: root.barVisible && root.hosts("netspeed"); keys: ["net"] }
     readonly property int cpuUsage: Math.round(SystemStats.cpuUsage)
     readonly property int memPercent: Math.round(SystemStats.memPercent)
     readonly property real memUsedG: SystemStats.memUsedG; readonly property real memTotalG: SystemStats.memTotalG
@@ -1212,7 +1212,11 @@ Scope {
             : Math.max(10, Math.min(root.panelThick - 4, Math.round(root.sz.icon * 1.5)))
         readonly property real stroke: Math.max(minStroke, diameter * strokeRatio)
         property real shownLevel: Math.max(0, Math.min(1, level))
-        Behavior on shownLevel { NumberAnimation { duration: 250; easing.type: Easing.OutQuad } }
+        // Polled stats rings snap; meters (volume/brightness/battery/night)
+        // keep the easing. The 250 ms easing on five rings was the largest
+        // idle CPU/wakeup cost measured (5.7% -> 1.7% self when disabled).
+        property bool animateLevel: true
+        Behavior on shownLevel { enabled: rg.animateLevel; NumberAnimation { duration: 250; easing.type: Easing.OutQuad } }
         implicitWidth: diameter; implicitHeight: diameter
         Shape {
             anchors.fill: parent; preferredRendererType: Shape.CurveRenderer
@@ -1379,7 +1383,7 @@ Scope {
                 RingGauge {
                     mid: stat.mid; visible: stat.ring; Layout.alignment: Qt.AlignCenter; size: stat.ringPx
                     strokeRatio: 0.08; minStroke: 1.2; level: stat.level; glyph: stat.icon; glyphFont: stat.iconFont
-                    fg: stat.fg; warning: stat.warning
+                    fg: stat.fg; warning: stat.warning; animateLevel: false
                     transform: Translate { x: stat.tn.iconX; y: stat.tn.iconY }
                 }
                 Text {

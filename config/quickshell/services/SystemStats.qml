@@ -394,7 +394,9 @@ echo "$u $t $c"
         onTriggered: {
             if (root._need.mem > 0) memFile.reload();
             if (root._need.gpu > 0 || root._need.temp > 0) root._run(gpuProc);
-            if (root._need.temp > 0) root._run(sensorsProc);
+            // The probe already returns CPU/GPU temperatures; only pay for the
+            // extra `sensors` process when it could not read them.
+            if (root._need.temp > 0 && root.cpuTempProbe < 0 && root.gpuTempProbe < 0) root._run(sensorsProc);
         }
     }
 }
