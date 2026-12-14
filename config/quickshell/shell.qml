@@ -1,20 +1,47 @@
+//@ pragma UseQApplication
+import qs.modules.osd
+import qs.components
+import QtQuick
 import Quickshell
+import qs.modules.colorpicker
+import qs.services
+import qs.modules.bar
+import qs.modules.launcher
+import qs.modules.lock
+import qs.modules.notes
+import qs.modules.powermenu
+import qs.modules.settings
+import qs.modules.sidepanel
 
-// config/quickshell/shell.qml
-// Entry point. Quickshell always loads this file first.
-// Everything visible lives in its own component file next to this one;
-// this file just mounts them under one ShellRoot.
-
+// New 43PR Quickshell shell, ported to Debian.
+// Legacy flat-QML shell is kept in shell-legacy.qml and can be started with
+//   qs -p ~/.config/quickshell/shell-legacy.qml
+// if the new shell ever needs to be bypassed.
 ShellRoot {
+    Component.onCompleted: LookService.start()
+
+
+    // Upstream surfaces
     VolumeOsd {}
-    BrightnessOsd {}
-    ScreenshotOsd {}
-    RecorderOSD {}
-    Notifications {}
+    MediaOsd {}
+    LyricsOsd {}
+    SystemOsd {}
     SettingsWindow {}
-    PowerAgent {}
-    NotepadWindow {}
-    Todo {}
+    RecorderOSD {}
     PowerMenu {}
-    SettingsCornerTrigger {}
+    Bar { edge: "top" }
+    Bar { edge: "right" }
+    Bar { edge: "bottom" }
+    Bar { edge: "left" }
+    SidePanel {}
+    Todo {}
+    Notifications {}
+    ColorPicker {}
+    DisplayGuard {}
+    LockHost {}
+    CursorTrail {}
+    AppLauncher {}
+
+    // Port-only extra; not part of the upstream Settings panel.
+    NotepadWindow {}
 }

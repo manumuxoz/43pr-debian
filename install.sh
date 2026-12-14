@@ -7,14 +7,14 @@
 #     ./install.sh --dry-run
 #
 # It only touches your HOME:
-#   ~/.config/{43pr,dunst,hypr,kitty,matugen,quickshell,ranger,swappy,Thunar,waybar,wofi,xfce4}
+#   ~/.config/{43pr,dunst,gtk-3.0,gtk-4.0,hypr,kitty,matugen,quickshell,ranger,swappy,Thunar,waybar,wofi,xfce4}
 #   ~/.local/bin/{awww,screen-record.sh,waybar}
 #   ~/.local/share/fonts/43pr/
 # Existing directories are backed up first under ~/.config-backups/43pr-debian-<date>/.
 set -Eeuo pipefail
 
 REPO="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-CONFIG_DIRS=(43pr dunst hypr kitty matugen quickshell ranger swappy Thunar waybar wofi xfce4)
+CONFIG_DIRS=(43pr dunst gtk-3.0 gtk-4.0 hypr kitty matugen quickshell ranger swappy Thunar waybar wofi xfce4)
 STAMP="$(date +%Y-%m-%d_%H-%M-%S)"
 BACKUP="$HOME/.config-backups/43pr-debian-$STAMP"
 
@@ -121,8 +121,16 @@ else
     if [[ -f "$HOME/.config/Thunar/uca.xml" ]]; then
         chmod 600 "$HOME/.config/Thunar/uca.xml"
     fi
-    # Runtime state of the Quickshell widgets (Todo, PowerMenu, MediaOSD)
+    # Runtime state of the Quickshell shell. Seed only files that do not exist
+    # yet; user state is never overwritten by an install/update.
     mkdir -p "$HOME/.config/quickshell/state"
+    if [[ -d "$HOME/.config/quickshell/state-defaults" ]]; then
+        for f in "$HOME/.config/quickshell/state-defaults"/*; do
+            [[ -f "$f" ]] || continue
+            base="$(basename "$f")"
+            [[ -e "$HOME/.config/quickshell/state/$base" ]] || cp -a "$f" "$HOME/.config/quickshell/state/$base"
+        done
+    fi
 fi
 
 # --- local/bin ----------------------------------------------------------------
@@ -131,7 +139,7 @@ if [[ $DRY_RUN -eq 1 ]]; then
 else
     mkdir -p "$HOME/.local/bin"
     cp -a "$REPO/local/bin/." "$HOME/.local/bin/"
-    chmod +x "$HOME/.local/bin/awww" "$HOME/.local/bin/screen-record.sh" "$HOME/.local/bin/waybar"
+    chmod +x "$HOME/.local/bin/awww" "$HOME/.local/bin/screen-record.sh" "$HOME/.local/bin/waybar" "$HOME/.local/bin/record-toggle.sh" "$HOME/.local/bin/wallpaper-picker.sh"
 fi
 
 # --- fonts ---------------------------------------------------------------------

@@ -98,7 +98,7 @@ fi
 # Generated at install time (theme.py recreates them) or per-user state.
 is_generated() {
     case "$1" in
-        config/hypr/colors.lua|config/hypr/hyprlock-colors.conf|config/waybar/colors.css|config/wofi/style.css|config/kitty/matugen.conf|config/quickshell/state/*)
+        config/hypr/colors.lua|config/hypr/hyprlock-colors.conf|config/waybar/colors.css|config/wofi/style.css|config/kitty/matugen.conf|config/quickshell/state/*|config/gtk-3.0/colors.css|config/gtk-4.0/colors.css|config/gtk-3.0/settings.ini|config/gtk-4.0/settings.ini)
             return 0 ;;
         *) return 1 ;;
     esac
@@ -229,8 +229,15 @@ else
     say "No files needed updating."
 fi
 
-# --- runtime state dir (Quickshell: Todo, PowerMenu, MediaOSD) -------------------
+# --- runtime state dir (Quickshell shell) ---------------------------------------
 mkdir -p "$HOME/.config/quickshell/state"
+if [[ -d "$HOME/.config/quickshell/state-defaults" ]]; then
+    for f in "$HOME/.config/quickshell/state-defaults"/*; do
+        [[ -f "$f" ]] || continue
+        base="$(basename "$f")"
+        [[ -e "$HOME/.config/quickshell/state/$base" ]] || cp -a "$f" "$HOME/.config/quickshell/state/$base"
+    done
+fi
 
 # --- fonts --------------------------------------------------------------------
 if [[ $copied -gt 0 ]] && [[ -d "$HOME/.local/share/fonts/43pr" ]]; then

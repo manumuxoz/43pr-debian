@@ -15,3 +15,7 @@ config/quickshell/state/
 *.swp
 *.swo
 *~
+config/gtk-3.0/colors.css
+config/gtk-4.0/colors.css
+config/gtk-3.0/settings.ini
+config/gtk-4.0/settings.ini

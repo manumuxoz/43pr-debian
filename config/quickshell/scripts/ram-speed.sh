@@ -18,7 +18,13 @@ if [ -s "$cache" ]; then
     exit 0
 fi
 
-dmi=$(pkexec /usr/bin/dmidecode -t memory 2>/dev/null) || true
+# Debian installs dmidecode in /usr/sbin, not /usr/bin.
+dmidecode_bin=$(command -v dmidecode 2>/dev/null || echo /usr/sbin/dmidecode)
+if [ ! -x "$dmidecode_bin" ]; then
+    printf '%s\n' "—"
+    exit 0
+fi
+dmi=$(pkexec "$dmidecode_bin" -t memory 2>/dev/null) || true
 
 speed=$(printf '%s\n' "$dmi" | awk '
     /^[[:space:]]*Speed:/ && spd == "" { spd = $2 " " $3 }

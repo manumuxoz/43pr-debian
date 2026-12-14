@@ -142,7 +142,7 @@
         "tooltip-format-discharging": "Discharging · {capacity}%\nHealth: {health}%\nPower: {power:.2f} W",
         "tooltip-format-plugged": "Plugged: {capacity}%\nHealth: {health}%\nPower: {power:.2f} W",
         "tooltip-format-full": "Battery full · {capacity}%\nHealth: {health}%",
-        "on-click": "qs ipc call settings power"
+        "on-click": "qs ipc call settings system"
     },
 
     "custom/power": {

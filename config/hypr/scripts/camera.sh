@@ -30,10 +30,13 @@ Usage:
 With the preview open, use these keys inside the window:
   s                      Take a photo -> ~/Imágenes/Camera/<fecha-hora>.jpg
   r                      Record/stop  -> ~/Vídeos/Camera/<fecha-hora>.mp4
+  m                      Toggle the horizontal mirror (preview/photo)
 
 Environment (all optional):
   CAMERA_DEVICE     force a device node (default: auto-detect, usually /dev/video0)
   CAMERA_SIZE       capture size (default 1280x720)
+  CAMERA_HFLIP      mirror correction: 1 = fix the mirrored sensor (default),
+                    0 = leave the image as the camera delivers it
   CAMERA_PHOTO_DIR  photo folder (default ~/Imágenes/Camera)
   CAMERA_VIDEO_DIR  video folder (default ~/Vídeos/Camera)
 EOF
@@ -99,6 +102,7 @@ preview_start() {
     rm -f "$PREVIEW_PID"
     mkdir -p "$photo_dir"
     mpv --no-audio --no-osc --profile=low-latency --title="Camara" \
+        "${VF_OPTS[@]}" \
         --demuxer-lavf-o="input_format=$DEVICE_FMT,video_size=$SIZE" \
         --screenshot-format=jpg \
         --screenshot-template="$photo_dir/%tY-%tm-%td_%tH-%tM-%tS" \
@@ -120,7 +124,7 @@ preview_toggle() {
         return 0
     fi
     if preview_start; then
-        notify "Cámara" "Vista previa de $DEVICE (s = foto, r = grabar/parar)"
+        notify "Cámara" "Vista previa de $DEVICE (s = foto, r = grabar/parar, m = espejo)"
     else
         notify "Cámara" "Error: mpv no pudo abrir $DEVICE (ver /tmp/osu-cam-preview.log)"
         exit 1
@@ -152,6 +156,15 @@ if ! resolve_device; then
 fi
 
 SIZE="${CAMERA_SIZE:-1280x720}"
+
+# The sensor delivers a mirrored image, so the preview and the photos get an
+# hflip filter (mpv screenshots include the filter chain). Recordings do not go
+# through mpv filters -- camera-mpv.lua adds the flip to the ffmpeg re-encode.
+# Set CAMERA_HFLIP=0 to keep the raw camera orientation.
+case "${CAMERA_HFLIP:-1}" in
+    0 | no | off | false) VF_OPTS=() ;;
+    *) VF_OPTS=(--vf=hflip) ;;
+esac
 
 case "$ACTION" in
     preview | "")    preview_toggle ;;

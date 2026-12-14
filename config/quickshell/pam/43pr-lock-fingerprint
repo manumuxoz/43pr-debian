@@ -1,0 +1,12 @@
+#%PAM-1.0
+# 43pr-debian: fingerprint-only PAM service for the Quickshell lock.
+#
+# This service is used by Quickshell's PamContext with a separate conversation
+# from "login". It must contain pam_fprintd and no password module: PAM stacks
+# are serialized and the lock's password field is a separate context.
+#
+# max-tries=1: one touch per PAM session. The lock re-arms after a short delay,
+# which gives a press-type sensor time to see the finger lift.
+# timeout=15: enough time to reach for the sensor without holding the device
+# claimed indefinitely if the user walks away.
+auth       required                    pam_fprintd.so max-tries=1 timeout=15

@@ -1,10 +1,42 @@
 # Each target: input template -> output file. Optional `reload` is an argv list
 # that runs once after ALL targets were written successfully.
+#
+# Merged target set: upstream 43PR (kitty, gtk3/gtk4, quickshell, btop, cava,
+# hypr) + the Debian port (waybar, wofi, hyprlock). GTK stays enabled.
 
 [kitty]
 input  = "~/.config/43pr/templates/kitty.conf"
 output = "~/.config/kitty/matugen.conf"
 reload = ["pkill", "-USR1", "-x", "kitty"]
+
+# GTK3 ignores color-scheme; theme.py also rewrites gtk-application-prefer-dark-theme
+# in ~/.config/gtk-3.0/settings.ini and syncs org.gnome.desktop.interface.
+# ~/.config/gtk-3.0/gtk.css must @import "colors.css" for these to have any effect.
+[gtk3]
+input  = "~/.config/43pr/templates/gtk-colors.css"
+output = "~/.config/gtk-3.0/colors.css"
+
+[gtk4]
+input  = "~/.config/43pr/templates/gtk-colors.css"
+output = "~/.config/gtk-4.0/colors.css"
+
+[quickshell]
+input  = "~/.config/43pr/templates/quickshell-theme.json"
+output = "~/.cache/43pr/quickshell-theme.json"
+
+[btop]
+input  = "~/.config/43pr/templates/btop.theme"
+output = "~/.config/btop/themes/43pr.theme"
+reload = ["pkill", "-USR2", "-x", "btop"]
+
+# Debian 13 ships cava 0.10.4, which does not support `theme =` yet (it needs
+# >= 0.10.5). The generated file is inert until ~/.config/cava/config uses
+# `theme = '43pr'`; SIGUSR2 only reloads colors, so this is safe to keep on.
+[cava]
+input  = "~/.config/43pr/templates/cava-theme"
+output = "~/.config/cava/themes/43pr"
+reload = ["pkill", "-USR2", "-f", "-x", "cava"]
+
 [waybar]
 input  = "~/.config/43pr/templates/waybar-colors.css"
 output = "~/.config/waybar/colors.css"
@@ -12,31 +44,22 @@ output = "~/.config/waybar/colors.css"
 # callbacks de monitor y acaba apilando barras en el monitor externo tras un
 # apagado/reconexion (upstream #3344 y #4336).
 reload = ["sh", "-c", "exec \"$HOME/.config/hypr/scripts/waybar-restart.sh\""]
-[hyprlock]
-input  = "~/.config/43pr/templates/hyprlock-colors.conf"
-output = "~/.config/hypr/hyprlock-colors.conf"
-# Adaptacion Debian: [gtk3]/[gtk4] desactivados a proposito.
-# El tema GTK global (~/.config/gtk-3.0 y gtk-4.0) se deja intacto para no
-# afectar a GNOME; dentro de Hyprland las apps GTK usan "Adwaita:dark"
-# mediante la variable de entorno GTK_THEME (ver hypr/hyprland.lua).
-[quickshell]
-input  = "~/.config/43pr/templates/quickshell-theme.json"
-output = "~/.cache/43pr/quickshell-theme.json"
-[btop]
-input  = "~/.config/43pr/templates/btop.theme"
-output = "~/.config/btop/themes/43pr.theme"
-reload = ["pkill", "-USR2", "-x", "btop"]
-# Debian 13 ships cava 0.10.4, which does not support `theme =` yet
-# (it needs >= 0.10.5). The template is kept ready for that version:
-# [cava]
-# input  = "~/.config/43pr/templates/cava-theme"
-# output = "~/.config/cava/themes/43pr"
-# reload = ["pkill", "-USR2", "-f", "-x", "cava"]
+
 [wofi]
 input  = "~/.config/43pr/templates/wofi-style.css"
 output = "~/.config/wofi/style.css"
+
+# Colores y fondo de hyprlock. El mismo template se renderiza otra vez en
+# GREETER_DIR/colors.conf (hyprlogin), de ahí que la ruta del fondo sea absoluta.
+[hyprlock]
+input  = "~/.config/43pr/templates/hyprlock-colors.conf"
+output = "~/.config/hypr/hyprlock-colors.conf"
+
 # Bordes de ventana de Hyprland con los colores del tema. look.lua lee este
 # archivo con un fallback neutro; el reload aplica el cambio sin reiniciar.
+# Con el shell upstream, Theme.qml reaplica los bordes con `hyprctl eval` en
+# caliente (state/border.lua); este target queda como valor inicial/fallback.
+# Va al final para que `hyprctl reload` sea el último hook, como en el port.
 [hypr]
 input  = "~/.config/43pr/templates/hypr-colors.lua"
 output = "~/.config/hypr/colors.lua"

@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""43PR theme controller: presets + Matugen -> one semantic palette -> app files."""
+# .config/43pr/bin/theme.py
+"""43PR theme controller: presets + Matugen -> one semantic palette -> app files.
+
+Merged engine. Upstream 43PR contributes GTK/GSettings sync, Papirus folder-icon
+overlays, colorgen on/off, saved palettes/profiles and the border-alpha filter.
+The Debian port contributes the Waybar/wofi/hyprlock targets, the wb_* derived
+tokens and the lock/login (hyprlogin) wallpaper + colors sync.
+"""
 import argparse, colorsys, fcntl, json, os, re, shutil, subprocess, sys, tempfile, tomllib
 from contextlib import contextmanager
 from pathlib import Path
@@ -15,10 +22,30 @@ MATUGEN_CFG = CFG / "matugen" / "config.toml"
 MATUGEN_OUT = CACHE / "matugen" / "semantic.json"
 PALETTE = CACHE / "palette.json"
 STATE = STATE_DIR / "state.json"
+
 # Pantalla de login (hyprlogin/greetd): /etc/hyprlogin/colors.conf y
 # /usr/share/hyprlogin/wallpaper.jpg son enlaces a este directorio compartido
 # (ver ~/hyprlogin-instalacion). HYPRLOGIN_DIR permite probar sin tocar /var.
 GREETER_DIR = Path(os.environ.get("HYPRLOGIN_DIR", "/var/lib/hyprlogin"))
+
+# GTK theme names used when syncing light/dark.
+#   "auto" -> "Adwaita-dark" for dark if that theme is installed (Debian:
+#             adwaita-icon-theme ships Adwaita; Adwaita-dark usually does not,
+#             so plain "Adwaita" + prefer-dark-theme is used), otherwise plain
+#             "Adwaita" (dark is a variant set via gtk-application-prefer-dark-theme).
+#   None   -> leave gtk-theme untouched.
+GTK_THEME_DARK = "auto"
+GTK_THEME_LIGHT = "Adwaita"
+
+# Generated folder-icon theme: a thin overlay on Papirus holding only recolored
+# folder icons (see generate_icons). theme.py switches icon-theme itself.
+# Two names, alternated on every run: GTK only reloads icons on a real name change.
+ICON_NAMES = ("43pr-icons-a", "43pr-icons-b")
+ICON_ROOT = Path(os.environ.get("XDG_DATA_HOME", HOME / ".local/share")) / "icons"
+ICON_BASE_DARK = "Papirus-Dark"
+ICON_BASE_LIGHT = "Papirus-Light"
+ICON_ACCENT_KEYS = ("accent", "primary", "gtk_accent")   # first key present in the palette wins
+GTK_RELOAD = HOME / ".config/hypr/scripts/gtk-reload.sh"
 
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 NAME = re.compile(r"^[A-Za-z0-9._-]+$")
@@ -72,7 +99,10 @@ def current_mode():
 
 @contextmanager
 def forced_mode(mode):
-    """Temporarily force light/dark for one apply, without touching the state."""
+    """Temporarily force light/dark for one apply, without touching the state.
+
+    Kept from the Debian port: reload hooks and any helper invoked by
+    apply_palette inherit MATUGEN_MODE, exactly like the old preset path."""
     previous = os.environ.get("MATUGEN_MODE")
     os.environ["MATUGEN_MODE"] = mode
     try:
@@ -82,6 +112,97 @@ def forced_mode(mode):
             os.environ.pop("MATUGEN_MODE", None)
         else:
             os.environ["MATUGEN_MODE"] = previous
+
+
+# ---------- GTK / portal sync ----------
+
+def set_ini_key(path, key, value):
+    """Set key=value under [Settings] in a GTK settings.ini, creating it if needed."""
+    text = path.read_text() if path.is_file() else "[Settings]\n"
+    line = f"{key}={value}"
+    if re.search(rf"(?m)^{re.escape(key)}=.*$", text):
+        text = re.sub(rf"(?m)^{re.escape(key)}=.*$", line, text)
+    elif re.search(r"(?m)^\[Settings\]\s*$", text):
+        text = re.sub(r"(?m)^\[Settings\]\s*$", f"[Settings]\n{line}", text, count=1)
+    else:
+        text = text.rstrip("\n") + f"\n[Settings]\n{line}\n"
+    atomic_write(path, text.rstrip("\n") + "\n")
+
+
+def sync_gtk_ini(dark, theme=None):
+    """GTK3 ignores color-scheme; it follows prefer-dark-theme from settings.ini.
+
+    Under Hyprland there is usually no XSettings daemon, so GTK falls back to
+    these files: keep gtk-theme-name in sync too (upstream only wrote the
+    prefer-dark flag, which cannot turn an "Adwaita-dark" file light."""
+    for d in ("gtk-3.0", "gtk-4.0"):
+        try:
+            set_ini_key(CFG / d / "settings.ini",
+                        "gtk-application-prefer-dark-theme", int(dark))
+            if theme:
+                set_ini_key(CFG / d / "settings.ini", "gtk-theme-name", theme)
+        except Exception as e:
+            warn(f"could not update {d}/settings.ini: {e}")
+
+
+def gtk_theme_installed(name):
+    """True if a GTK3 theme called `name` exists in the standard theme dirs."""
+    data = Path(os.environ.get("XDG_DATA_HOME", HOME / ".local/share"))
+    dirs = [Path("/usr/share/themes"), Path("/usr/local/share/themes"),
+            HOME / ".themes", data / "themes"]
+    return any((d / name / "gtk-3.0").is_dir() for d in dirs)
+
+
+def resolve_gtk_theme(dark):
+    name = GTK_THEME_DARK if dark else GTK_THEME_LIGHT
+    if name == "auto":
+        return "Adwaita-dark" if dark and gtk_theme_installed("Adwaita-dark") else "Adwaita"
+    return name
+
+
+def set_gtk_color_scheme(value):
+    """Sync GTK/libadwaita/portal color-scheme with our appearance mode.
+    Never raises; failures only produce warnings."""
+    dark = value == "dark"
+    gtk_theme = resolve_gtk_theme(dark)
+    sync_gtk_ini(dark, gtk_theme)
+    if not shutil.which("gsettings"):
+        warn("gsettings not found; skipping GTK color-scheme sync")
+        return
+    settings = [("color-scheme", "prefer-dark" if dark else "prefer-light")]
+    if gtk_theme:
+        settings.append(("gtk-theme", gtk_theme))
+    for key, val in settings:
+        try:
+            r = subprocess.run(
+                ["gsettings", "set", "org.gnome.desktop.interface", key, val],
+                stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5)
+            if r.returncode != 0:
+                warn(f"gsettings {key} failed: {r.stderr.strip()}")
+        except Exception as e:
+            warn(f"gsettings {key} failed: {e}")
+
+
+def palette_appearance(pal, hint=None):
+    """'light' or 'dark' for a palette. A preset may set appearance = "light"|"dark";
+    otherwise it is inferred from the background color's luminance."""
+    if hint in ("dark", "light"):
+        return hint
+    h = (pal.get("gtk_bg") or pal.get("bg") or "#000000").lstrip("#")[:6]
+    try:
+        r, g, b = (int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    except (ValueError, IndexError):
+        return "dark"
+    lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    return "light" if lum > 0.5 else "dark"
+
+
+def sync_appearance(st, pal, hint=None):
+    """Record the effective appearance in state and sync GTK to it."""
+    mode = palette_appearance(pal, hint)
+    st["mode_appearance"] = mode
+    set_gtk_color_scheme(mode)
+    return mode
 
 
 # ---------- palettes ----------
@@ -111,18 +232,6 @@ def merged(colors):
     if bad:
         raise ValueError(f"invalid colors: {bad}")
     return {k: v.lower() for k, v in base.items()}
-
-
-def palette_appearance(declared, pal):
-    """light/dark from a theme's `appearance` key, or from its bg luminance."""
-    if declared in ("light", "dark"):
-        return declared
-    try:
-        h = pal["bg"].lstrip("#")
-        r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
-        return "light" if (0.2126 * r + 0.7152 * g + 0.0722 * b) > 127.5 else "dark"
-    except Exception:
-        return "dark"
 
 
 def preset_path(name):
@@ -205,6 +314,164 @@ def from_wallpaper(path):
     return merged(json.loads(MATUGEN_OUT.read_text()))
 
 
+# ---------- folder icons + live GTK reload ----------
+
+HEX6 = re.compile(r"#[0-9a-fA-F]{6}\b")
+
+
+def _hex_hls(c):
+    h = c.lstrip("#")
+    r, g, b = (int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    return colorsys.rgb_to_hls(r, g, b)
+
+
+def _hls_hex(h, l, s):
+    r, g, b = colorsys.hls_to_rgb(h % 1.0, min(1.0, max(0.0, l)), min(1.0, max(0.0, s)))
+    return "#%02x%02x%02x" % (round(r * 255), round(g * 255), round(b * 255))
+
+
+def icon_base_dir(dark):
+    data = Path(os.environ.get("XDG_DATA_HOME", HOME / ".local/share"))
+    roots = [data / "icons", HOME / ".icons", Path("/usr/local/share/icons"), Path("/usr/share/icons")]
+    for name in (ICON_BASE_DARK if dark else ICON_BASE_LIGHT, "Papirus"):
+        for root in roots:
+            if (root / name / "index.theme").is_file():
+                return root / name
+    return None
+
+
+def gsettings_get(key):
+    if not shutil.which("gsettings"):
+        return ""
+    try:
+        r = subprocess.run(["gsettings", "get", "org.gnome.desktop.interface", key],
+                           stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5)
+        return r.stdout.strip().strip("'")
+    except Exception:
+        return ""
+
+
+def set_icon_theme(name):
+    """Point gsettings and both settings.ini files at the freshly generated theme."""
+    for d in ("gtk-3.0", "gtk-4.0"):
+        try:
+            set_ini_key(CFG / d / "settings.ini", "gtk-icon-theme-name", name)
+        except Exception as e:
+            warn(f"could not update {d}/settings.ini: {e}")
+    if shutil.which("gsettings"):
+        try:
+            subprocess.run(["gsettings", "set", "org.gnome.desktop.interface", "icon-theme", name],
+                           stdin=subprocess.DEVNULL, capture_output=True, timeout=5)
+        except Exception as e:
+            warn(f"gsettings icon-theme failed: {e}")
+
+
+def generate_icons(pal, dark):
+    """Write the inactive ICON_NAMES theme: Papirus' folder-blue* icons recolored to the palette accent.
+    Hue is replaced, saturation/lightness are scaled relative to the icon's main
+    blue, so shading and the neutral highlights survive. The system theme is
+    only read, never modified."""
+    accent = next((pal[k] for k in ICON_ACCENT_KEYS if k in pal), None)
+    if not accent:
+        warn(f"no accent key found in palette (tried {ICON_ACCENT_KEYS}); folder icons unchanged")
+        return 0
+    base = icon_base_dir(dark)
+    if not base:
+        warn("Papirus icon theme not found; folder icons unchanged")
+        return 0
+    places = sorted(d for d in base.glob("*/places")
+                    if d.is_dir() and re.fullmatch(r"\d+x\d+", d.parent.name))
+    sources = {f: f.read_text() for d in places for f in d.glob("folder-blue*.svg")
+               if f.is_file() and not f.is_symlink()}
+    counts = {}
+    for text in sources.values():
+        for c in HEX6.findall(text):
+            counts[c.lower()] = counts.get(c.lower(), 0) + 1
+    sat = [(n, c) for c, n in counts.items() if _hex_hls(c)[2] > 0.3]
+    if not sat:
+        warn(f"no folder-blue*.svg with saturated colors under {base}; folder icons unchanged")
+        return 0
+    _, ref_l, ref_s = _hex_hls(max(sat)[1])      # the icon's main blue
+    ah, al, a_s = _hex_hls(accent)
+
+    def recolor(m):
+        h, l, s = _hex_hls(m.group(0))
+        w = min(1.0, s / ref_s)                  # 0 for greys/whites, 1 for the main blue
+        return _hls_hex(ah if s > 0.05 else h, l + (al - ref_l) * w, s * a_s / ref_s)
+
+    active = gsettings_get("icon-theme")          # write the one that is NOT in use
+    name = ICON_NAMES[1] if active == ICON_NAMES[0] else ICON_NAMES[0]
+    dest = ICON_ROOT / name
+    tmp = ICON_ROOT / (name + ".43pr-tmp")
+    shutil.rmtree(tmp, ignore_errors=True)
+    written, dirs = 0, []
+    for d in places:
+        rel = d.relative_to(base).as_posix()
+        out = tmp / rel
+        out.mkdir(parents=True)
+        for f in d.iterdir():
+            if not f.name.startswith("folder-blue") and not f.is_symlink():
+                continue
+            if f.is_symlink():                    # folder.svg -> folder-blue.svg etc.
+                target = os.readlink(f)
+                if "/" not in target and target.startswith("folder-blue"):
+                    os.symlink(target, out / f.name)
+                    written += 1
+            elif f in sources:
+                (out / f.name).write_text(HEX6.sub(recolor, sources[f]))
+                written += 1
+        dirs.append(rel)
+    index = ["[Icon Theme]", f"Name={name}", "Comment=Generated by 43pr theme.py",
+             f"Inherits={base.name}", "Directories=" + ",".join(dirs), ""]
+    for rel in dirs:
+        index += [f"[{rel}]", f"Size={rel.split('x')[0]}", "Context=Places", "Type=Fixed", ""]
+    (tmp / "index.theme").write_text("\n".join(index))
+    shutil.rmtree(dest, ignore_errors=True)
+    os.replace(tmp, dest)
+    if shutil.which("gtk-update-icon-cache"):
+        subprocess.run(["gtk-update-icon-cache", "-q", "-f", "-t", str(dest)],
+                       stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
+    set_icon_theme(name)
+    return written
+
+
+def reload_gtk(dark=None):
+    """Make running GTK apps (Thunar...) re-read CSS and icons. Never raises.
+
+    Must be called AFTER all gsettings/settings.ini syncing is finished, and the
+    intended gtk-theme is passed to the script explicitly so it never has to
+    guess it from (possibly half-toggled) live state."""
+    if not GTK_RELOAD.is_file():
+        return
+    cmd = ["bash", str(GTK_RELOAD)]
+    if dark is None:
+        dark = load_state().get("mode_appearance", "dark") == "dark"
+    theme = resolve_gtk_theme(dark)
+    if theme:
+        cmd.append(theme)
+    try:
+        subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, timeout=15)
+    except Exception as e:
+        warn(f"gtk reload failed: {e}")
+
+
+def border_alpha_hex():
+    """Hyprland border opacity (0..1) from the hub slider, as two hex digits."""
+    raw = os.environ.get("BORDER_OPACITY")
+    if raw is None:
+        try:
+            hub = CFG / "quickshell" / "state" / "hub.json"
+            raw = json.loads(hub.read_text()).get("borderOpacity")
+        except Exception:
+            raw = None
+    try:
+        o = max(0.0, min(1.0, float(raw)))
+    except (TypeError, ValueError):
+        o = 1.0
+    return format(round(o * 255), "02x")
+
+
 # ---------- rendering ----------
 
 def render(text, pal, where):
@@ -220,6 +487,8 @@ def render(text, pal, where):
             elif fname == "alpha" and arg:
                 v = v.lstrip("#")[:6]
                 v = "#" + v + arg.lower()
+            elif fname == "borderalpha":
+                v = "#" + v.lstrip("#")[:6] + border_alpha_hex()
             elif fname == "rgb":
                 h = v.lstrip("#")[:6]
                 v = ", ".join(str(int(h[i:i + 2], 16)) for i in (0, 2, 4))
@@ -330,7 +599,17 @@ def sync_greeter(render_vars):
         warn(f"no se pudo sincronizar el login: {e}")
 
 
-def apply_palette(pal, wallpaper=None, only=None, write_palette=True):
+def apply_palette(pal, wallpaper=None, only=None, write_palette=True, appearance=None):
+    """Render templates, update lock/login, regenerate icons, run reload hooks.
+
+    wallpaper:  path used for hyprlock/hyprlogin; None = reuse state.json.
+    only:       render just these target names (e.g. {"hyprlock"} for
+                `lock-wallpaper`); icons/GTK are left alone in that case.
+    write_palette: False keeps ~/.cache/43pr/palette.json untouched.
+    appearance: optional preset hint for the icon base (light/dark).
+
+    NOTE: does not reload GTK; callers do that once, after GTK sync (reload_gtk).
+    """
     targets = load_toml(TARGETS) if TARGETS.exists() else {}
     CACHE.mkdir(parents=True, exist_ok=True)
     stage = Path(tempfile.mkdtemp(prefix=".stage-", dir=CACHE))
@@ -365,16 +644,22 @@ def apply_palette(pal, wallpaper=None, only=None, write_palette=True):
             tmp = dst.with_name(f".{dst.name}.43pr-tmp")
             shutil.copyfile(f, tmp)
             os.replace(tmp, dst)
-        sync_greeter(render_vars)                  # 3. pantalla de login
+        if only is None or "hyprlock" in only:     # 3. pantalla de login
+            sync_greeter(render_vars)
         if write_palette:
             atomic_write(PALETTE, json.dumps(pal, indent=2))
     finally:
         shutil.rmtree(stage, ignore_errors=True)
+    if only is None:                               # folder icons follow the accent
+        try:
+            generate_icons(pal, palette_appearance(pal, appearance) == "dark")
+        except Exception as e:
+            warn(f"icon theme generation failed: {e}")
     for h in hooks:                                # 4. reload consumers last
         try:
             r = subprocess.run(h, stdin=subprocess.DEVNULL, capture_output=True, timeout=10)
-            # pkill(1) returns 1 when no process matched; that is not an error.
-            if r.returncode != 0 and not (h[0] == "pkill" and r.returncode == 1):
+            benign = bool(h) and Path(h[0]).name == "pkill" and r.returncode == 1  # no match
+            if r.returncode != 0 and not benign:
                 warn(f"reload {h} exited {r.returncode}")
         except Exception as e:
             warn(f"reload {h} failed: {e}")
@@ -422,18 +707,28 @@ def cmd_wallpaper(a):
         die(f"not readable: {p}")
     with lock():
         st = load_state()
+        if not st.get("colorgen", True):
+            st["wallpaper"] = str(p)          # remember it for when it's turned back on
+            save_state(st)
+            # Debian port: the lock screen/greeter still follow the wallpaper;
+            # only the palette (and therefore the apps) is left untouched.
+            if PALETTE.exists():
+                try:
+                    pal = merged(json.loads(PALETTE.read_text()))
+                    apply_palette(pal, str(p), only={"hyprlock"}, write_palette=False)
+                except Exception as e:
+                    warn(f"lock wallpaper not updated: {e}")
+            print("theme: color generation is off; wallpaper recorded only")
+            return
         pinned = False
         try:
-            pinned = st.get("mode") == "preset" and \
-                load_toml(preset_path(st["preset"])).get("override", False)
+            pdata = load_toml(preset_path(st["preset"])) if st.get("mode") == "preset" else {}
+            pinned = bool(pdata.get("override", False))
             if pinned:
-                data = load_toml(preset_path(st["preset"]))
-                pal = merged(data.get("colors", {}))
-                mode = palette_appearance(data.get("appearance"), pal)
+                pal = merged(pdata.get("colors", {}))
                 print(f"theme: preset '{st['preset']}' is pinned; keeping it")
-                with forced_mode(mode):
-                    apply_palette(pal, str(p))
-                st["mode_appearance"] = mode
+                with forced_mode(palette_appearance(pal, pdata.get("appearance"))):
+                    apply_palette(pal, str(p), appearance=pdata.get("appearance"))
             else:
                 pal = from_wallpaper(p)
                 st["mode"] = "wallpaper"
@@ -442,26 +737,58 @@ def cmd_wallpaper(a):
             ensure_fallback()
             die(f"theme unchanged: {e}")
         st["wallpaper"] = str(p)
+        mode = sync_appearance(st, pal, pdata.get("appearance") if pinned else None)
         save_state(st)
+        reload_gtk(mode == "dark")            # after all GTK sync
     print("theme: applied from", "preset" if pinned else "wallpaper")
 
 
 def cmd_preset(a):
-    data = load_toml(preset_path(a.name))
-    name = "default" if a.name == "43pr-default" else a.name
-    pal = merged(data.get("colors", {}))
-    mode = palette_appearance(data.get("appearance"), pal)
     with lock():
         try:
-            with forced_mode(mode):
-                apply_palette(pal)
+            data = load_toml(preset_path(a.name))
+            pal = merged(data.get("colors", {}))
+            hint = data.get("appearance")
+            with forced_mode(palette_appearance(pal, hint)):
+                apply_palette(pal, appearance=hint)
         except Exception as e:
             ensure_fallback()
             die(f"theme unchanged: {e}")
         st = load_state()
-        st.update(mode="preset", preset=name, mode_appearance=mode)
+        st.update(mode="preset", preset="default" if a.name == "43pr-default" else a.name)
+        mode = sync_appearance(st, pal, hint)   # light/dark GTK follows the preset
         save_state(st)
+        reload_gtk(mode == "dark")              # after all GTK sync
     print(f"theme: preset '{a.name}' applied")
+
+
+def cmd_palette(a):
+    """Apply a saved palette json (profiles saved with color generation on)."""
+    p = Path(a.path).expanduser()
+    if not p.is_file():
+        die(f"not a file: {p}")
+    wallpaper = None
+    if a.wallpaper:
+        wallpaper = Path(a.wallpaper).expanduser().resolve()
+        if not wallpaper.is_file():
+            die(f"not a file: {wallpaper}")
+        wallpaper = str(wallpaper)
+    with lock():
+        try:
+            pal = merged(json.loads(p.read_text()))
+            apply_palette(pal, wallpaper)
+        except Exception as e:
+            ensure_fallback()
+            die(f"theme unchanged: {e}")
+        st = load_state()
+        st["mode"] = "wallpaper"
+        st["colorgen"] = True
+        if wallpaper:
+            st["wallpaper"] = wallpaper
+        mode = sync_appearance(st, pal)          # light/dark follows the palette
+        save_state(st)
+        reload_gtk(mode == "dark")
+    print("theme: palette applied from", p)
 
 
 def cmd_auto(a):
@@ -481,7 +808,18 @@ def cmd_apply(a):
     with lock():
         try:
             pal = json.loads(PALETTE.read_text()) if PALETTE.exists() else preset_palette("default")
-            apply_palette(merged(pal))
+            pal = merged(pal)
+            apply_palette(pal)
+            st = load_state()
+            # Keep an explicit toggle choice; fall back to the palette when the
+            # state predates mode_appearance (first run / fresh install).
+            mode = st.get("mode_appearance")
+            if mode not in ("dark", "light"):
+                mode = palette_appearance(pal)
+            st["mode_appearance"] = mode
+            save_state(st)
+            set_gtk_color_scheme(mode)                    # first run / install
+            reload_gtk(mode == "dark")                    # after all GTK sync
         except Exception as e:
             die(f"apply failed: {e}")
     print("theme: re-rendered")
@@ -493,11 +831,28 @@ def cmd_mode(a):
     st = load_state()
     st["mode_appearance"] = a.value
     save_state(st)
+    set_gtk_color_scheme(a.value)                # sync GTK/libadwaita/portal color-scheme
     wp = st.get("wallpaper")
     if st.get("mode") == "wallpaper" and wp:
-        cmd_wallpaper(argparse.Namespace(path=wp))
+        cmd_wallpaper(argparse.Namespace(path=wp))   # reloads GTK itself
     else:
+        with lock():
+            reload_gtk(a.value == "dark")
         print(f"theme: mode set to {a.value} (no wallpaper active; will apply on next 'wallpaper' or 'auto')")
+
+
+def cmd_colorgen(a):
+    """Enable/disable wallpaper-driven color generation."""
+    if a.value not in ("on", "off"):
+        die("colorgen must be 'on' or 'off'")
+    with lock():
+        st = load_state()
+        st["colorgen"] = (a.value == "on")
+        save_state(st)
+    if a.value == "on" and load_state().get("wallpaper"):
+        cmd_auto(a)    # regenerate from the last wallpaper right away
+    else:
+        print(f"theme: color generation {a.value}")
 
 
 def cmd_list(a):
@@ -506,7 +861,7 @@ def cmd_list(a):
         d = load_toml(p)
         mark = "*" if st.get("mode") == "preset" and st.get("preset") == p.stem else " "
         pin = " [pinned]" if d.get("override") else ""
-        app = d.get("appearance", "?")
+        app = d.get("appearance", "-")
         print(f"{mark} {p.stem:<16}{pin} {app:<5} {d.get('description', '')}")
 
 
@@ -519,11 +874,12 @@ def cmd_new(a):
     if a.source == "current":
         if not PALETTE.exists():
             die("no current palette yet")
-        colors = json.loads(PALETTE.read_text())
+        colors = merged(json.loads(PALETTE.read_text()))
     else:
         colors = preset_palette(a.source)
-    lines = [f'name = "{a.name}"', f'description = "copied from {a.source}"',
-             "override = false", "", "[colors]"]
+    src_label = "generated colors" if a.source == "current" else a.source
+    lines = [f'name = "{a.name}"', f'appearance = "{palette_appearance(colors)}"',
+             f'description = "copied from {src_label}"', "override = false", "", "[colors]"]
     lines += [f'{k} = "{v}"' for k, v in colors.items()]
     atomic_write(dst, "\n".join(lines) + "\n")
     print(f"theme: created {dst}")
@@ -533,27 +889,48 @@ def cmd_status(a):
     print("state:  ", json.dumps(load_state()))
     print("palette:", PALETTE, "(exists)" if PALETTE.exists() else "(missing)")
     print("matugen:", shutil.which("matugen") or "NOT INSTALLED")
+    print("greeter:", GREETER_DIR, "(ok)" if GREETER_DIR.is_dir() else "(missing)")
+    print("icons:  ", ICON_ROOT, "(Papirus found)" if icon_base_dir(True) else "(no Papirus)")
+
 
 def cmd_toggle(a):
     st = load_state()
     current = st.get("mode_appearance", "dark")
     cmd_mode(argparse.Namespace(value="light" if current == "dark" else "dark"))
 
+
 def main():
     ap = argparse.ArgumentParser(prog="theme.py")
     sp = ap.add_subparsers(dest="cmd", required=True)
-    s = sp.add_parser("lock-wallpaper"); s.add_argument("path"); s.set_defaults(f=cmd_lock_wallpaper)
-    s = sp.add_parser("wallpaper"); s.add_argument("path"); s.set_defaults(f=cmd_wallpaper)
-    s = sp.add_parser("preset"); s.add_argument("name"); s.set_defaults(f=cmd_preset)
-    s = sp.add_parser("default"); s.set_defaults(f=cmd_preset, name="default")
-    s = sp.add_parser("auto"); s.set_defaults(f=cmd_auto)
-    s = sp.add_parser("apply"); s.set_defaults(f=cmd_apply)
-    s = sp.add_parser("mode"); s.add_argument("value"); s.set_defaults(f=cmd_mode)
-    s = sp.add_parser("list"); s.set_defaults(f=cmd_list)
-    s = sp.add_parser("new"); s.add_argument("name")
-    s.add_argument("source", nargs="?", default="default"); s.set_defaults(f=cmd_new)
-    s = sp.add_parser("status"); s.set_defaults(f=cmd_status)
-    s = sp.add_parser("toggle"); s.set_defaults(f=cmd_toggle)
+    s = sp.add_parser("wallpaper", help="generate a palette from an image and apply it")
+    s.add_argument("path"); s.set_defaults(f=cmd_wallpaper)
+    s = sp.add_parser("lock-wallpaper", help="update only the lock/login background")
+    s.add_argument("path"); s.set_defaults(f=cmd_lock_wallpaper)
+    s = sp.add_parser("preset", help="apply a preset from ~/.config/43pr/themes")
+    s.add_argument("name"); s.set_defaults(f=cmd_preset)
+    s = sp.add_parser("default", help="apply the default preset")
+    s.set_defaults(f=cmd_preset, name="default")
+    s = sp.add_parser("auto", help="re-generate from the recorded wallpaper")
+    s.set_defaults(f=cmd_auto)
+    s = sp.add_parser("apply", help="re-render files from the current palette")
+    s.set_defaults(f=cmd_apply)
+    s = sp.add_parser("mode", help="set light or dark appearance")
+    s.add_argument("value"); s.set_defaults(f=cmd_mode)
+    s = sp.add_parser("colorgen", help="enable/disable wallpaper-driven colors")
+    s.add_argument("value"); s.set_defaults(f=cmd_colorgen)
+    s = sp.add_parser("palette", help="apply a saved palette json (theme profile)")
+    s.add_argument("path"); s.add_argument("--wallpaper")
+    s.set_defaults(f=cmd_palette)
+    s = sp.add_parser("list", help="list presets")
+    s.set_defaults(f=cmd_list)
+    s = sp.add_parser("new", help="create a preset from the current palette or another preset")
+    s.add_argument("name")
+    s.add_argument("source", nargs="?", default="default")
+    s.set_defaults(f=cmd_new)
+    s = sp.add_parser("status", help="show state, palette, matugen, greeter and icons")
+    s.set_defaults(f=cmd_status)
+    s = sp.add_parser("toggle", help="toggle light/dark")
+    s.set_defaults(f=cmd_toggle)
     a = ap.parse_args()
     a.f(a)
 

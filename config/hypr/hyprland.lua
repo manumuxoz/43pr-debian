@@ -1,56 +1,60 @@
 -- ~/.config/hypr/hyprland.lua
 -- Docs: https://wiki.hypr.land/Configuring/Start/
--- Adaptado a Debian 13 (ver notas "Adaptacion Debian" más abajo).
+-- Debian 13 port + upstream 43PR Quickshell shell.
+-- Hardware/workarounds from the Debian port are kept; the legacy Waybar
+-- autostart is replaced by Quickshell. shell-legacy.qml remains available.
 
 ---- MY PROGRAMS ----
 
 mainMod    = "SUPER"
 terminal   = "kitty"
-menu       = "wofi --show drun"
--- Thunar es el gestor principal; Ranger (SUPER+ALT+E) es el complemento TUI.
+menu       = "wofi --show drun"       -- kept for legacy scripts/fallback
 fileManager = "thunar"
 browser    = "firefox"
+
+-- Optional overrides written by the new Settings (mainMod / browser).
+-- Must load before keybinds.lua.
+do
+    local f = os.getenv("HOME") .. "/.config/quickshell/state/prefs.lua"
+    local fh = io.open(f, "r")
+    if fh then
+        fh:close()
+        local ok, err = pcall(dofile, f)
+        if not ok then print("state/prefs.lua failed: " .. tostring(err)) end
+    end
+end
 
 ---- AUTOSTART ----
 
 hl.on("hyprland.start", function()
-    -- Adaptacion Debian: actualiza el entorno del gestor systemd de usuario
-    -- para que los portales (xdg-desktop-portal-hyprland) funcionen bien.
-    -- Hyprland marca cada proceso que lanza con HL_INITIAL_WORKSPACE_TOKEN
-    -- (y HL_EXEC_RULE_TOKEN) para abrir su primera ventana en el workspace de
-    -- origen. Con --all esos tokens acababan en el entorno de systemd y los
-    -- heredaban los servicios activados por D-Bus: el primer dialogo del
-    -- portal (p. ej. el selector de archivos de WhatsApp) se abria en el
-    -- workspace 1 del arranque, no en el activo. El token es de un solo uso,
-    -- por eso el segundo dialogo ya salia bien. Se limpian antes de propagar
-    -- el entorno y se borran restos de una sesion anterior de Hyprland.
+    -- Debian/start-hyprland: propagate the Wayland environment to the systemd
+    -- user manager, but strip Hyprland's single-use workspace tokens first.
     hl.exec_cmd("systemctl --user unset-environment HL_INITIAL_WORKSPACE_TOKEN HL_EXEC_RULE_TOKEN 2>/dev/null || true; "
         .. "unset HL_INITIAL_WORKSPACE_TOKEN HL_EXEC_RULE_TOKEN; "
         .. "dbus-update-activation-environment --systemd --all")
-    -- Adaptacion waybar 0.12 + Hyprland 0.55 (Lua): el wrapper waybar-start.sh
-    -- arranca el puente IPC que traduce los clics de los iconos de workspace.
-    hl.exec_cmd(os.getenv("HOME") .. "/.config/hypr/scripts/waybar-start.sh")
-    -- Notificaciones: las gestiona Quickshell (Notifications.qml); dunst ya no
-    -- se arranca para que NotificationServer sea el dueno de
-    -- org.freedesktop.Notifications. El paquete dunst queda como respaldo.
-    -- Luz nocturna: arranca hyprsunset y reaplica el estado guardado si estaba
-    -- encendida (el script lo arranca si hace falta y conserva el estado "on").
-    hl.exec_cmd(os.getenv("HOME") .. "/.config/hypr/scripts/nightlight-toggle.sh --restore")
-    -- Adaptacion Debian: hypridle no arranca por systemd (graphical-session.target
-    -- nunca se activa con start-hyprland), asi que se lanza como el resto.
-    hl.exec_cmd("hypridle")
+
+    -- Notifications are owned by the Quickshell SidePanel (new) or the legacy
+    -- Notifications component (fallback); dunst is not started.
     hl.exec_cmd("nm-applet")
     hl.exec_cmd("wl-paste --type text --watch cliphist store")
     hl.exec_cmd("wl-paste --type image --watch cliphist store")
-    -- Adaptacion Debian: ruta real del agente polkit (paquete polkit-kde-agent-1)
+
+    -- Debian: hyprpolkitagent is masked; use the KDE agent installed by the port.
     hl.exec_cmd("/usr/lib/x86_64-linux-gnu/libexec/polkit-kde-authentication-agent-1")
 
-    -- Adaptacion Debian: restaura el ultimo wallpaper elegido con swaybg
-    -- (hyprpaper 0.8.4 de trixie-backports segfaultea al re-aplicar; ver shim ~/.local/bin/awww)
+    -- Night light and idle are started manually because start-hyprland never
+    -- activates graphical-session.target.
+    hl.exec_cmd(os.getenv("HOME") .. "/.config/hypr/scripts/nightlight-toggle.sh --restore")
+    hl.exec_cmd("hypridle")
+
+    -- Wallpaper backend: real awww daemon when available, else the swaybg shim.
+    hl.exec_cmd("sh -c 'command -v awww-daemon >/dev/null 2>&1 && awww-daemon >/dev/null 2>&1 || true'")
     hl.exec_cmd(os.getenv("HOME") .. "/.config/hypr/scripts/wallpaper-restore.sh")
-    -- QSG_RENDER_LOOP=basic reduce el consumo de Quickshell; si se nota
-    -- alguna regresión en animaciones, quitar solo ese token.
-    hl.exec_cmd("sleep 2 && QSG_RENDER_LOOP=basic qs")
+    hl.exec_cmd(os.getenv("HOME") .. "/.config/hypr/scripts/live-wallpaper-pause.sh")
+
+    -- New Quickshell shell. QSG_RENDER_LOOP=basic keeps the port's lower power
+    -- use; remove it if the new animations look choppy.
+    hl.exec_cmd("sleep 2 && QS_ICON_THEME=Papirus QSG_RENDER_LOOP=basic qs")
 end)
 
 ---- ENVIRONMENT VARIABLES ----
@@ -58,29 +62,15 @@ end)
 hl.env("XCURSOR_SIZE", "20")
 hl.env("HYPRCURSOR_SIZE", "20")
 hl.env("XCURSOR_THEME", "default")
--- Electron en Wayland: deja que elija el backend (Wayland nativo o X11)
 hl.env("ELECTRON_OZONE_PLATFORM_HINT", "auto")
--- Apps Java bajo Xwayland: evita que el gestor de ventanas las reparente
 hl.env("_JAVA_AWT_WM_NONREPARENTING", "1")
--- hl.env("GDK_SCALE", "2.5") -- En Wayland no hace falta; causaba doble escalado
 hl.env("QT_QPA_PLATFORM", "wayland")
--- Tema Qt oscuro para utilidades Qt (qt6ct); Thunar es GTK y usa GTK_THEME.
 hl.env("QT_QPA_PLATFORMTHEME", "qt6ct")
 hl.env("MOZ_ENABLE_WAYLAND", "1")
--- Tema oscuro solo para apps GTK dentro de Hyprland (GNOME no se toca)
-hl.env("GTK_THEME", "Adwaita:dark")
--- Terminal por defecto para apps/scripts que consultan $TERMINAL
 hl.env("TERMINAL", "kitty")
--- Steam (X11) no hereda la escala del monitor y su UI se ve diminuta. El
--- arreglo vive en ~/.local/share/applications/steam.desktop: aplica GDK_SCALE=2
--- solo a Steam (STEAM_FORCE_DESKTOPUI_SCALING y -forcedesktopscaling no
--- funcionan en la rama estable).
+hl.env("BROWSER", "python3 " .. os.getenv("HOME") .. "/.config/hypr/scripts/default-browser.py")
 
--- Xwayland a resolucion nativa en eDP-1 (escala 1.75): sin esto, Hyprland
--- amplia la ventana desde 1646x1029 y las apps X (Java/JFLAP/ProjectLibre)
--- se ven borrosas. Las apps Java compensan con -Dsun.java2d.uiScale=2.
--- Nota: requiere reiniciar Xwayland (xwayland:enabled false -> true); las
--- apps X que no escalen por su cuenta se veran pequenas en eDP-1.
+-- Xwayland native resolution on eDP-1 (scale 1.75).
 hl.config({
     xwayland = {
         force_zero_scaling = true,
@@ -101,86 +91,86 @@ hl.config({
     },
 })
 
--- Touchpad del Asus UX3402VA: opciones especificas del dispositivo que no
--- estan ya definidas en input.touchpad.
+-- ASUS UX3402VA touchpad.
 hl.device({
     name = "asue140d:00-04f3:31b9-touchpad",
     disable_while_typing = true,
     scroll_factor = 1.0,
 })
 
--- Gestos del touchpad (sintaxis del ejemplo oficial): 3 dedos deslizando en
--- horizontal cambia de workspace.
+-- Load device overrides written by Settings > Input (if any).
+do
+    local f = os.getenv("HOME") .. "/.config/quickshell/state/devices.lua"
+    if io.open(f, "r") then
+        local ok, err = pcall(dofile, f)
+        if not ok then print("state/devices.lua failed: " .. tostring(err)) end
+    end
+end
+
+-- Three-finger horizontal swipe switches workspaces.
 hl.gesture({
     fingers = 3,
     direction = "horizontal",
     action = "workspace",
 })
 
--- LAYOUT
-hl.config({
-    dwindle = { preserve_split = true },
-})
-hl.config({
-    master = { new_status = "master" },
-})
+---- LAYOUT / MISC ----
 
--- MISC
+hl.config({ dwindle = { preserve_split = true } })
+hl.config({ master = { new_status = "master" } })
+
 hl.config({
     misc = {
         disable_hyprland_logo = true,
         disable_splash_rendering = true,
-        -- Hyprland 0.55.2 inyecta HL_INITIAL_WORKSPACE_TOKEN en cada proceso
-        -- que lanza y el token no caduca (TTL de meses). Los dialogos de
-        -- servicios persistentes (portal, polkit, nm-applet) se abrian en el
-        -- workspace 1 del login la primera vez. Sin tracking, las ventanas
-        -- nuevas siguen al workspace activo. Upstream lo corrige en 0.56.0
-        -- con un TTL de 10 s (misc:initial_workspace_token_timeout).
+        allow_session_lock_restore = true,
+        -- 0.55.2 injects a long-lived workspace token; disabling tracking keeps
+        -- portal/polkit dialogs on the active workspace.
         initial_workspace_tracking = 0,
     },
 })
 
--- Permite escalas fraccionales exactas (p.ej. 1.75) sin que Hyprland las
--- recorte a un divisor "limpio" (1.75 -> 1.8). Necesario para los presets
--- de escala del panel (scripts/set-scale.sh).
-hl.config({
-    debug = {
-        disable_scale_checks = 1,
-    },
-})
+hl.config({ debug = { disable_scale_checks = 1 } })
 
 ---- SPLIT-OUT FILES ----
 
 require("monitors")
 require("keybinds")
 require("look")
+do
+    local f = os.getenv("HOME") .. "/.config/quickshell/state/look.lua"
+    local fh = io.open(f, "r")
+    if fh then
+        fh:close()
+        local ok, err = pcall(dofile, f)
+        if not ok then print("state/look.lua failed: " .. tostring(err)) end
+    end
+end
+-- Border colours generated by Quickshell Theme/Appearance.
+do
+    local f = os.getenv("HOME") .. "/.config/quickshell/state/border.lua"
+    local fh = io.open(f, "r")
+    if fh then
+        fh:close()
+        local ok, err = pcall(dofile, f)
+        if not ok then print("state/border.lua failed: " .. tostring(err)) end
+    end
+end
 require("rules")
 
--- Reconciliacion de monitores: si un modo guardado dejo de existir en el EDID
--- (p.ej. tras cambiar de puerto o de monitor), lo corrige a uno soportado.
--- No se engancha monitor.layout_changed: hl.monitor lo provoca y se repetiria.
+-- Monitor reconciliation on start/hotplug (Debian port feature).
 local monitors_ready = false
-
 local function reconcile_monitors(delay)
-    if not monitors_ready then
-        return
-    end
+    if not monitors_ready then return end
     hl.exec_cmd("sleep " .. delay .. "; " .. os.getenv("HOME")
         .. "/.config/hypr/scripts/monitor-ctl.sh reconcile --quiet")
 end
-
 hl.on("hyprland.start", function()
     monitors_ready = true
     reconcile_monitors(1)
 end)
+hl.on("monitor.added", function(_) reconcile_monitors(1.2) end)
+hl.on("monitor.removed", function(_) reconcile_monitors(1.2) end)
 
-hl.on("monitor.added", function(_)
-    reconcile_monitors(1.2)
-end)
-
-hl.on("monitor.removed", function(_)
-    reconcile_monitors(1.2)
-end)
-
--- HyprMod managed settings
+-- HyprMod managed settings (kept from the port).
 require("hyprland-gui")

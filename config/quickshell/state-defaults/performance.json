@@ -1,0 +1,24 @@
+{
+  "animations": "auto",
+  "effects": "moderate",
+  "qsOpacityFollow": true,
+  "look": {
+    "gapsIn": 4,
+    "gapsTop": 3,
+    "gapsRight": 8,
+    "gapsBottom": 8,
+    "gapsLeft": 8,
+    "borderSize": 0,
+    "rounding": 8,
+    "blurSize": 5,
+    "blurPasses": 1,
+    "blurVibrancy": 0.2,
+    "shadowRange": 8,
+    "shadowPower": 3,
+    "workspaceStyle": "slidefade",
+    "speedWindows": 5,
+    "speedBorder": 5,
+    "speedFade": 4,
+    "speedWorkspaces": 7
+  }
+}

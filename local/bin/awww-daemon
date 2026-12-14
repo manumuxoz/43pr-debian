@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Wrapper for the optional real awww daemon.
+if [ -x "$HOME/.local/bin/awww-daemon-real" ]; then
+    exec "$HOME/.local/bin/awww-daemon-real" "$@"
+fi
+echo "awww-daemon: real daemon not installed" >&2
+exit 127
