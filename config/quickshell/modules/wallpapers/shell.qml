@@ -693,8 +693,8 @@ PanelWindow {
         property bool ready: false
         property bool userMoved: false
         property bool jumping: false
-        property real lastMouseX: -1
-        property real lastMouseY: -1
+        property real hoverAnchorX: -1   // last pointer position accepted for hover selection
+        property real hoverAnchorY: -1
         property real wheelAcc: 0
 
         leftMargin: main.vertical ? 0 : sideMargin
@@ -1025,15 +1025,29 @@ PanelWindow {
                         hoverEnabled: list.ready
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                         function select() {
+                            list.userMoved = true
                             list.selectedIndex = delegateItem.cell
                             list.selectedLane = content.lane
                         }
                         onPositionChanged: function(mouse) {
                             const p = mapToItem(null, mouse.x, mouse.y)
-                            if (p.x === list.lastMouseX && p.y === list.lastMouseY) return
-                            list.lastMouseX = p.x
-                            list.lastMouseY = p.y
-                            list.userMoved = true
+                            // The pointer is usually already resting over a tile when
+                            // the picker opens. That first hover event (and any repeat
+                            // of it while the window settles) must not replace the
+                            // centered selection, or the tile under a stationary
+                            // cursor - the next one, when it rests right of center -
+                            // would be the one applied on Enter. Only a pointer that
+                            // actually travels a little picks a tile.
+                            if (list.hoverAnchorX < 0 && list.hoverAnchorY < 0) {
+                                list.hoverAnchorX = p.x
+                                list.hoverAnchorY = p.y
+                                return
+                            }
+                            if (Math.abs(p.x - list.hoverAnchorX) < 2
+                                    && Math.abs(p.y - list.hoverAnchorY) < 2)
+                                return
+                            list.hoverAnchorX = p.x
+                            list.hoverAnchorY = p.y
                             select()
                         }
                         onClicked: function(mouse) {

@@ -424,9 +424,10 @@ def generate_icons(pal, dark):
         return 0
     places = sorted(d for d in base.glob("*/places")
                     if d.is_dir() and re.fullmatch(r"\d+x\d+", d.parent.name))
+    src_by_dir = {d: _blue_sources(d) for d in places}
     sources = set()
-    for d in places:
-        sources.update(_blue_sources(d).values())
+    for srcs in src_by_dir.values():
+        sources.update(srcs.values())
     if not sources:
         warn(f"no default-blue folder artwork under {base}; folder icons unchanged")
         return 0
@@ -461,7 +462,7 @@ def generate_icons(pal, dark):
     shutil.rmtree(tmp, ignore_errors=True)
     written, dirs = 0, []
     for d in places:
-        srcs = _blue_sources(d)
+        srcs = src_by_dir.get(d, {})
         if not srcs:
             continue
         rel = d.relative_to(base).as_posix()

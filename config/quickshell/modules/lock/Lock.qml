@@ -1,5 +1,4 @@
 pragma ComponentBehavior: Bound
-import qs.modules.osd
 import qs.components
 import qs.services
 import QtQuick
@@ -95,7 +94,7 @@ Scope {
     property var users: []
     property int userIdx: 0
     readonly property string activeUser: greeterMode
-        ? (greeterUser !== "" ? greeterUser : (users.length > 0 ? users[0] : sysUser))
+        ? greeterUser
         : (users.length > 0 ? users[userIdx % users.length] : sysUser)
     readonly property bool ownUser: greeterMode ? true : activeUser === sysUser
 
@@ -109,9 +108,11 @@ Scope {
 
     Process {
         id: usersProc
-        running: true
+        // The greeter gets its single user from greetd; listing accounts is
+        // unnecessary there and may block on NSS.
+        running: !root.greeterMode
         command: ["sh", "-c",
-            "getent passwd | awk -F: '$3>=1000 && $3<60000 && $7 !~ /(nologin|false)$/ {print $1}'"]
+            "timeout 2 getent passwd | awk -F: '$3>=1000 && $3<60000 && $7 !~ /(nologin|false)$/ {print $1}'"]
         stdout: StdioCollector {
             onStreamFinished: {
                 const l = text.split("\n").map(s => s.trim()).filter(s => s !== "")
@@ -510,6 +511,9 @@ Scope {
     property string wallpaperSrc: ""
     // theme.py keeps this shared copy in sync for the lock and greeter.
     readonly property string greeterWallpaper: "/var/lib/hyprlogin/wallpaper.jpg"
+    // A screenshot already contains the desktop (and its margins); only the
+    // wallpaper itself is inset by gaps_out.
+    readonly property bool bgIsWallpaper: cfg.useWallpaper && wallpaperSrc !== ""
 
     function fileUrl(p) {
         return "file://" + encodeURI(p).replace(/#/g, "%23")
@@ -541,8 +545,50 @@ Scope {
         precision: SystemClock.Seconds
     }
 
-    // shared player selection (bar, media OSD, lyrics)
-    readonly property var player: MediaService.active
+    // Same outer gaps as tiled windows (general:gaps_out). The lock and the
+    // greeter inset the background image by these margins, matching the
+    // desktop wallpaper instead of bleeding to the screen edges.
+    property int gapTop: 3
+    property int gapRight: 8
+    property int gapBottom: 8
+    property int gapLeft: 8
+    Process {
+        id: gapsProc
+        running: true
+        command: ["hyprctl", "getoption", "general:gaps_out", "-j"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const css = String(JSON.parse(text).css ?? "").trim()
+                    let v = css.split(/[\s,]+/).map(Number).filter(n => !isNaN(n))
+                    if (v.length === 1) v = [v[0], v[0], v[0], v[0]]
+                    else if (v.length === 2) v = [v[0], v[1], v[0], v[1]]
+                    else if (v.length === 3) v = [v[0], v[1], v[2], v[1]]
+                    if (v.length === 4) {
+                        // The greeter lua sets the same gaps; a zero result
+                        // means hyprctl could not read them, so keep defaults.
+                        if (root.greeterMode && v.every(n => n === 0)) return
+                        root.gapTop = Math.max(0, Math.round(v[0]))
+                        root.gapRight = Math.max(0, Math.round(v[1]))
+                        root.gapBottom = Math.max(0, Math.round(v[2]))
+                        root.gapLeft = Math.max(0, Math.round(v[3]))
+                    }
+                } catch (e) {}
+            }
+        }
+    }
+
+    // MediaService is only needed by the real lock. The greeter starts before
+    // any user session bus exists, so defer the MPRIS singleton.
+    readonly property var player: mediaPlayerLoader.item ? mediaPlayerLoader.item.active : null
+    Loader {
+        id: mediaPlayerLoader
+        active: !root.greeterMode
+        sourceComponent: QtObject {
+            readonly property var active: MediaService.active
+        }
+    }
+
     readonly property bool playing: player !== null && player.isPlaying === true
     readonly property string nowPlaying: player
         ? ((player.trackArtist ? player.trackArtist + " - " : "") + (player.trackTitle ?? ""))
@@ -606,17 +652,15 @@ Scope {
     Component.onCompleted: {
         refreshKb()
         pfpCheck.running = true
-        if (greeterMode) {
+        if (greeterMode)
             wallpaperSrc = greeterWallpaper
-            refreshWeather()
-        }
         if (startAction !== "") dispatch(startAction)
         if (!busy) idleCheck.restart()   // a no-op action must not keep us loaded forever
     }
 
     // ======================================================================
-    // weather (Open-Meteo). City + unit come from bar-state.json like the side
-    // panel; its cache gives an instant first paint. Refreshed when you lock.
+    // weather (Open-Meteo). The side panel/bar owns the cache; the lock and
+    // greeter only read it, so opening the lock does not start network fetches.
     // ======================================================================
     property bool wxOk: false
     property real wxTemp: 0
@@ -800,7 +844,6 @@ Scope {
     function startShot(mode) {
         resetInput()
         refreshKb()
-        refreshWeather()
         shotMode = mode
         const names = Quickshell.screens.map(s => s.name)
         const dir = Quickshell.env("XDG_RUNTIME_DIR")
@@ -894,7 +937,7 @@ Scope {
     function greeterStart() {
         if (greeterState === "starting" || greeterState === "validating" || greeterState === "session")
             return
-        if (!greeterIpc.running) {
+        if (!greeterIpc.running || activeUser === "") {
             greeterState = "idle"
             return
         }
@@ -910,7 +953,7 @@ Scope {
     }
 
     function greeterSubmit() {
-        if (greeterState === "session") return
+        if (greeterState === "session" || activeUser === "") return
         failed = false
         if (greeterState === "error" || greeterState === "idle") {
             checking = true
@@ -964,7 +1007,8 @@ Scope {
         case "ready":
             greeterBridgeFailed = false
             if (message.user) greeterUser = message.user
-            if (greeterState === "idle") greeterStart()
+            // Let the activeUser binding settle before starting the session.
+            if (greeterState === "idle") Qt.callLater(root.greeterStart)
             break
         case "info":
             greeterState = "info"
@@ -1124,7 +1168,7 @@ Scope {
         event.accepted = true
         if (unlocking) return
         wake()
-        refreshKb()
+        if (event.key === Qt.Key_CapsLock) refreshKb()
         if (event.key === Qt.Key_Escape) {
             if (settingsOpen) closeSettings()
             else if (isPreview) closePreview()
@@ -1894,7 +1938,6 @@ Scope {
         id: lv
         property string screenName: ""
         property bool preview: false
-        property bool greeter: false
 
         readonly property real ui: height / 1080
         property real reveal: 0
@@ -1924,30 +1967,43 @@ Scope {
                 }
             }
 
-            // ---- background: screenshot + blur + dim ---------------------
+            // ---- background: inset wallpaper + blur + dim ----------------
+            // The image is clipped to the same outer gaps as tiled windows, so
+            // the lock/greeter shows the same black margin as the desktop.
             Rectangle {
                 anchors.fill: parent
-                color: Theme.bgPanel
+                color: "black"
             }
-            Image {
-                id: bgImg
+            Item {
+                id: bgFrame
                 anchors.fill: parent
-                source: (root.cfg.useWallpaper && root.wallpaperSrc !== "")
-                        ? root.fileUrl(root.wallpaperSrc)
-                        : "file://" + root.shotPath(lv.screenName)
-                fillMode: Image.PreserveAspectCrop
-                cache: false
-                asynchronous: true
-                visible: false
-            }
-            MultiEffect {
-                anchors.fill: parent
-                source: bgImg
-                visible: root.cfg.useScreenshot && bgImg.status === Image.Ready
-                autoPaddingEnabled: false
-                blurEnabled: root.cfg.blur > 0
-                blurMax: 48
-                blur: root.cfg.blur / 100
+                anchors.topMargin: root.bgIsWallpaper ? root.gapTop : 0
+                anchors.rightMargin: root.bgIsWallpaper ? root.gapRight : 0
+                anchors.bottomMargin: root.bgIsWallpaper ? root.gapBottom : 0
+                anchors.leftMargin: root.bgIsWallpaper ? root.gapLeft : 0
+                clip: true
+
+                Image {
+                    id: bgImg
+                    anchors.fill: parent
+                    source: root.bgIsWallpaper
+                            ? root.fileUrl(root.wallpaperSrc)
+                            : "file://" + root.shotPath(lv.screenName)
+                    fillMode: Image.Stretch
+                    sourceSize: Qt.size(Math.max(1, Math.ceil(width)), Math.max(1, Math.ceil(height)))
+                    cache: false
+                    asynchronous: true
+                    visible: false
+                }
+                MultiEffect {
+                    anchors.fill: parent
+                    source: bgImg
+                    visible: root.cfg.useScreenshot && bgImg.status === Image.Ready
+                    autoPaddingEnabled: false
+                    blurEnabled: root.cfg.blur > 0
+                    blurMax: 48
+                    blur: root.cfg.blur / 100
+                }
             }
             Rectangle {
                 anchors.fill: parent
@@ -2469,7 +2525,6 @@ Scope {
                 anchors.fill: parent
                 screenName: gw.modelData ? gw.modelData.name : ""
                 preview: false
-                greeter: true
             }
         }
     }

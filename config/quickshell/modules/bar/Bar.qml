@@ -283,7 +283,7 @@ Scope {
                 : root.edge === "left" ? cfg.posLeft : cfg.posRight;
         const ix = vert ? p : 0, iy = vert ? 0 : p;
         const tx = ix, ty = iy;
-        // modules whose icon is drawn as text in the icon font (notif, power, wall, settings)
+        // modules whose glyph is drawn through the label Text in the icon font (power, settings)
         const glyphAsText = !!(defMap[id] && defMap[id].g);
         t.iconX += ix; t.iconY += iy;
         if (t.ringIconY !== null) t.ringIconY += iy;
@@ -527,8 +527,8 @@ Scope {
         { id: "net",      l: "Network" },
         { id: "netspeed", l: "Net speed" },
         { id: "weather",  l: "Weather" },
-        { id: "notif",    l: "Notifications", cmd: "qs ipc call notifications toggle", g: "\uDB80\uDC9C",
-                                              tip: "Notifications", hint: "Toggle notification panel" },
+        { id: "notif",    l: "Notifications", tip: "Notifications",
+                                              hint: "Toggle notification panel" },
         { id: "settings", l: "Settings",      cmd: "qs ipc call settings toggle", g: "\uDB81\uDC93",
                                               tip: "Settings", hint: "Open settings" },
         { id: "power",    l: "Power",         cmd: "qs ipc call powermenu toggle", g: "\uDB81\uDC25",
@@ -540,7 +540,7 @@ Scope {
         cpu: cpuC, ram: ramC, gpu: gpuC, cputemp: cpuTempC, gputemp: gpuTempC,
         ws: wsMinimal ? wsMinC : wsDotsC, tasks: tasksC, tray: trayC, media: mediaC, volume: volumeC,
         bright: brightC, night: nightC, battery: batteryC,
-        bt: btC, net: netC, netspeed: netSpeedC, weather: weatherC, clock: clockC, icon: iconC
+        bt: btC, net: netC, notif: notifC, netspeed: netSpeedC, weather: weatherC, clock: clockC, icon: iconC
     })
     function csv(str) {
         if (str === "") return [];
@@ -776,7 +776,6 @@ Scope {
     }
     property bool wxOk: false; property real wxTempC: 0; property int wxCode: 0; property bool wxDay: true
     property bool wxHave: false; property real wxLat: 0; property real wxLon: 0
-    property string wxReal: ""
     readonly property var wxNames: ({
         0: "Clear sky", 1: "Mainly clear", 2: "Partly cloudy", 3: "Overcast",
         45: "Fog", 48: "Fog", 51: "Light drizzle", 53: "Drizzle", 55: "Heavy drizzle",
@@ -812,7 +811,6 @@ Scope {
                                          : "Weather: unavailable"
     function fetchWx() {
         if (!wxProc.running) wxProc.running = true;
-        if (!wxRealProc.running) wxRealProc.running = true;
     }
     function refreshWeather() {
         if (!root.hosts("weather")) return;
@@ -852,16 +850,6 @@ Scope {
             }
         }
     }
-    Process {
-        id: wxRealProc
-        command: ["curl", "-sf", "-m", "15", "https://wttr.in/" + root.wxLat + "," + root.wxLon + "?format=%25C"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const t = text.trim();
-                if (t !== "" && t.length < 40 && t.indexOf("<") < 0) root.wxReal = t;
-            }
-        }
-    }
     Timer {
         interval: 900000; repeat: true; triggeredOnStart: true
         running: root.barVisible && root.hosts("weather"); onTriggered: root.refreshWeather()
@@ -881,11 +869,11 @@ Scope {
     function toggleWifi() {
         wifiOn = !wifiOn;
         run("nmcli radio wifi " + (wifiOn ? "on" : "off"));
+        netRadioProc.running = true;
         netRecheck.restart();
     }
     function refreshNet() {
         if (!netProc.running) netProc.running = true;
-        if (!netRadioProc.running) netRadioProc.running = true;
     }
     Timer { id: netRecheck; interval: 900; onTriggered: root.refreshNet() }
     Process {
@@ -912,8 +900,14 @@ Scope {
         }
     }
     Timer {
-        interval: 10000; running: root.barVisible && root.hosts("net"); repeat: true; triggeredOnStart: true
+        interval: 30000; running: root.barVisible && root.hosts("net"); repeat: true; triggeredOnStart: true
         onTriggered: root.refreshNet()
+    }
+    // The radio state changes rarely; checking it with the connection state
+    // every 10 s cost two nmcli forks for nothing.
+    Timer {
+        interval: 300000; running: root.barVisible && root.hosts("net"); repeat: true; triggeredOnStart: true
+        onTriggered: if (!netRadioProc.running) netRadioProc.running = true
     }
     property int notifCount: 0; property bool notifDnd: false
     readonly property string notifTip: (notifCount > 0 ? "Notifications: " + notifCount : "No notifications")
@@ -1523,49 +1517,72 @@ Scope {
             }
         }
     }
+    // Notifications: Tabler bell (U+EA35), the same glyph family and pixel size
+    // as Bluetooth. Its 1 em advance is centred on the ink, so the module centre
+    // is the drawn bell centre. The Nerd Font MDI bell (U+F009C) advances 0.6 em
+    // and is laid out through the Symbols fallback at 0.75 em, which gave notif a
+    // narrower slot than the Tabler family and left its centring to fallback
+    // metrics.
+    Component {
+        id: notifC
+        Mod {
+            id: notifMod
+            readonly property var def: root.defMap.notif ?? ({})
+            // Badge centre on the bell's top-right shoulder. At the measured
+            // 12 px glyph (ink box 9.0 x 9.7 px) a 9 px badge offset by 6 px
+            // clears the dome and stays inside the bar.
+            readonly property real badgeD: Math.max(9, Math.round(root.sz.icon * 0.64))
+            readonly property real badgeOff: Math.round(root.sz.icon * 0.43)
+            glyph: "\uEA35"; glyphFont: Theme.tablerFont
+            tip: root.notifTip
+            primaryHint: def.hint ?? "Toggle notification panel"
+            secondaryHint: root.notifDnd ? "Turn off Do Not Disturb" : "Turn on Do Not Disturb"
+            onPrimary: root.openSidepanelAt(null)   // same placement as the clock (centred)
+            onSecondary: root.toggleDnd()
+            Rectangle {
+                visible: root.notifCount > 0
+                // Anchored to the drawn bell (the module centre), not to a slot
+                // edge, so the badge tracks the glyph at every bar scale.
+                width: Math.max(notifMod.badgeD, badgeText.implicitWidth + 4)
+                height: notifMod.badgeD; radius: height / 2
+                color: root.bgColor
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.horizontalCenterOffset: notifMod.badgeOff + notifMod.iconX + notifMod.tn.iconX
+                anchors.verticalCenterOffset: -notifMod.badgeOff + notifMod.iconY + notifMod.iconYEff
+                Text {
+                    id: badgeText; anchors.centerIn: parent
+                    text: root.notifCount > 9 ? "9+" : root.notifCount
+                    color: Theme.text; font.family: Theme.fontFamily
+                    font.pixelSize: Math.max(8, Math.round(root.s(8)))
+                    font.bold: true; renderType: Text.NativeRendering
+                }
+            }
+        }
+    }
     Component {
         id: iconC
         Mod {
-            id: ic; property var def: root.defMap[mid] ?? ({}); readonly property bool isNotif: mid === "notif"
+            id: ic; property var def: root.defMap[mid] ?? ({})
             readonly property bool isSettings: mid === "settings"
-            readonly property bool isPower: mid === "power"                                   // NEW
+            readonly property bool isPower: mid === "power"
             baseSize: root.sz.icon - 2
-            text: def.g ?? ""; tip: isNotif ? root.notifTip : (def.tip ?? "")
+            text: def.g ?? ""; tip: def.tip ?? ""
             primaryHint: isSettings ? root.actionHint(cfg.settingsPrimary) : (def.hint ?? "")
             secondaryHint: isSettings ? root.actionHint(cfg.settingsSecondary)
-                         : isNotif ? (root.notifDnd ? "Turn off Do Not Disturb" : "Turn on Do Not Disturb")
-                         : isPower ? "Appearance settings"                                    // NEW
+                         : isPower ? "Appearance settings"
                          : ""
             tertiaryHint: isSettings ? root.actionHint(cfg.settingsTertiary) : ""
             noSecondary: isSettings && cfg.settingsSecondary === "none"
             onPrimary: {
-                if (isSettings)
-                root.doAction(cfg.settingsPrimary);
-                else if (isNotif)
-                root.openSidepanelAt(null);   // same placement as the clock (centred)
-                else if (def.cmd)
-                root.run(def.cmd);
+                if (isSettings) root.doAction(cfg.settingsPrimary);
+                else if (def.cmd) root.run(def.cmd);
             }
             onSecondary: {
                 if (isSettings) root.doAction(cfg.settingsSecondary);
-                else if (isNotif) root.toggleDnd();
-                else if (isPower) root.run("qs ipc call settings appearance");                // NEW
-             }
-            onTertiary: if (isSettings) root.doAction(cfg.settingsTertiary)
-            Rectangle {
-                visible: ic.isNotif && root.notifCount > 0; anchors.horizontalCenter: parent.horizontalCenter
-                anchors.verticalCenter: parent.verticalCenter
-                anchors.horizontalCenterOffset: Math.round(root.sz.icon / 2) - 3
-                anchors.verticalCenterOffset: -Math.round(root.sz.icon / 2) + (root.vertical ? 4 : 2)
-                width: Math.max(height, badgeText.implicitWidth + 4)
-                height: Math.max(11, badgeText.implicitHeight + 1); radius: height / 2
-                color: root.bgColor
-                Text {
-                    id: badgeText; anchors.centerIn: parent; text: root.notifCount > 9 ? "9+" : root.notifCount
-                    color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: Math.max(8, root.s(8))
-                    font.bold: true; renderType: Text.NativeRendering
-                }
+                else if (isPower) root.run("qs ipc call settings appearance");
             }
+            onTertiary: if (isSettings) root.doAction(cfg.settingsTertiary)
         }
     }
     Component {
@@ -2226,7 +2243,7 @@ Component {
             // Fallback: some Qt versions do not emit width/height changes for every
             // layout pass (auto-fit, tooltips, font metrics). Re-assert at a low rate.
             Timer {
-                interval: 500
+                interval: 2000
                 repeat: true
                 running: bar.visible
                 onTriggered: barMask.changed()

@@ -84,6 +84,11 @@ if [ -r "$src" ]; then
     install -m 644 -o _greetd -g _greetd "$src" \
         /var/lib/greetd/.cache/43pr/quickshell-theme.json
 fi
+src="$USER_HOME/.cache/43pr/weather-panel.json"
+if [ -r "$src" ]; then
+    install -m 644 -o _greetd -g _greetd "$src" \
+        /var/lib/greetd/.cache/43pr/weather-panel.json
+fi
 
 # greetd runs the greeter as _greetd. Its home must be writable (Quickshell
 # writes cache/logs there) and the marker tells start.sh that the user session

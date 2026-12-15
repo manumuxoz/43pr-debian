@@ -8,10 +8,17 @@ hl.monitor({
     output   = "",
     mode     = "preferred",
     position = "auto",
-    scale    = 1,
+    -- Same scale as the installed eDP-1 session, so LockView's ui factor and
+    -- the background margins match the normal lock exactly.
+    scale    = 1.75,
 })
 
 hl.config({
+    general = {
+        -- Same outer gaps as ~/.config/hypr/look.lua; the greeter background
+        -- and the normal lock both inset by these margins.
+        gaps_out = { top = 3, right = 8, bottom = 8, left = 8 },
+    },
     input = {
         kb_layout = "es",
     },

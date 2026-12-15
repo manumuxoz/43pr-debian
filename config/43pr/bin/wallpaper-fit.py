@@ -205,19 +205,40 @@ def cache_file(src, output, size, gaps, cache_dir):
 
 
 def cleanup(cache_dir):
-    """Borra lienzos viejos; si falla, no es un error."""
+    """Borra lienzos viejos y limita la caché a ~256 MB."""
     cutoff = time.time() - CACHE_AGE
+    entries = []
     try:
         for p in cache_dir.iterdir():
             if p.suffix != ".png" and not p.name.endswith(".tmp"):
                 continue
             try:
-                if p.stat().st_mtime < cutoff:
-                    p.unlink()
+                st = p.stat()
             except OSError:
-                pass
+                continue
+            entries.append((st.st_mtime, st.st_size, p))
     except OSError:
-        pass
+        return
+    total = sum(size for _, size, _ in entries)
+    for mtime, size, p in entries:
+        if mtime >= cutoff:
+            continue
+        try:
+            p.unlink()
+            total -= size
+        except OSError:
+            pass
+    # Newest first; keep pruning until the directory fits the cap.
+    for mtime, size, p in sorted(entries, reverse=True):
+        if total <= 256 * 1024 * 1024:
+            break
+        if not p.exists():
+            continue
+        try:
+            p.unlink()
+            total -= size
+        except OSError:
+            pass
 
 
 def render(src, size, gaps, dest):
@@ -242,10 +263,20 @@ def render(src, size, gaps, dest):
                 warn(f"{src.name}: imagen animada ({frames} fotogramas); "
                      "se usa a pantalla completa")
                 return False
-            im = ImageOps.exif_transpose(im).convert("RGBA")
-            inner = im.resize((inner_w, inner_h), Image.LANCZOS)
+            # JPEG: decode at the largest useful reduced size; this avoids
+            # expanding 24 MP just to shrink it to the screen.
+            im.draft("RGB", (inner_w, inner_h))
+            im = ImageOps.exif_transpose(im)
+            if im.mode in ("RGBA", "LA") or "transparency" in im.info:
+                rgba = im.convert("RGBA")
+                base = Image.new("RGBA", rgba.size, (0, 0, 0, 255))
+                base.alpha_composite(rgba)
+                im = base.convert("RGB")
+            else:
+                im = im.convert("RGB")
+            inner = im.resize((inner_w, inner_h), Image.LANCZOS, reducing_gap=2.0)
         canvas = Image.new("RGB", (width, height), (0, 0, 0))
-        canvas.paste(inner, (left, top), inner)
+        canvas.paste(inner, (left, top))
         canvas.save(tmp, "PNG")
         os.replace(tmp, dest)
         return True
@@ -276,7 +307,7 @@ def awww_apply(path, output, mode, args):
     cmd += ["--resize", RESIZE_MAP.get(mode, mode), "-t", args.transition]
     if args.transition_duration is not None:
         cmd += ["--transition-duration", f"{args.transition_duration:g}"]
-    p = run(cmd, timeout=30)
+    p = run(cmd, timeout=5)
     if not p or p.returncode != 0:
         detail = ""
         if p is not None:

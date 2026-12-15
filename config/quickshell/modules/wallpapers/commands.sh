@@ -66,8 +66,12 @@ case "${img,,}" in
         rm -f "$HOME/.cache/43pr/last-live"
 
         # awww handles GIFs natively; los GIF animados se quedan full-bleed
-        # porque el helper sólo compone imágenes estáticas.
-        apply_still "$img"
+        # porque el helper sólo compone imágenes estáticas. Evita además el
+        # intento fallido de composición (y sus procesos) en cada GIF.
+        case "${img,,}" in
+            *.gif) awww img "$img" --resize "$awww_resize" -t none ;;
+            *)     apply_still "$img" ;;
+        esac
 
         # theme.py wants a still image, so use the first frame for animated formats
         case "${img,,}" in

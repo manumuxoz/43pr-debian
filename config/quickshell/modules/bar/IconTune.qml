@@ -19,7 +19,7 @@ Singleton {
     readonly property var table: ({
         // Applied to every module first. Example: "*": { all: { y: 0 } }
         "*": { all: { brightness: 0 } },
-        notif:         { all: { textSize: -1 }, h: { x: -1, pad: 4 }, v: { x: -1, pad: 8 } },
+        notif:         { h: { pad: 4 } },
         settings:      { h: { x: -1, y: 0 }, v: { x: -1 } },
         power:         { all: { textSize: 1 }, h: { pad: 4 } },
         clock:         { h: { y: 2, textY: -1, pad: 8 }, v: { pad: 8 } },
