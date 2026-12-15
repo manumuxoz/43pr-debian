@@ -201,22 +201,69 @@ end
 
 bind(mainMod .. " + " .. layout_key, hl.dsp.exec_cmd("hyprctl switchxkblayout current next"))
 
-bind(mainMod .. " + " .. float_key, function()
-    hl.dispatch(hl.dsp.window.float({ action = "toggle" }))
-    local w = hl.get_active_window()
-    if w ~= nil and w.floating then
-        local mon = hl.get_active_monitor()
-        if mon ~= nil then
-            local target_w = math.floor(mon.width * 0.7)
-            local target_h = math.floor(mon.height * 0.7)
-            hl.dispatch(hl.dsp.window.resize({ x = target_w, y = target_h, relative = false }))
-            local mon_x = mon.x or 0
-            local mon_y = mon.y or 0
-            local target_x = mon_x + math.floor((mon.width - target_w) / 2)
-            local target_y = mon_y + math.floor((mon.height - target_h) / 2)
-            hl.dispatch(hl.dsp.window.move({ x = target_x, y = target_y, relative = false }))
-        end
+-- Quickshell's pinned media/lyrics cards are real floating windows (see
+-- rules.lua). They are desktop widgets, not regular application windows:
+-- unfloating one tiles the card into a corner and desyncs the shell's own
+-- pin state. Keep them floating; the card's pin button owns pin/unpin.
+local desktop_float_titles = {
+    mediaosd = true,
+    lyricsosd = true,
+}
+
+local function is_desktop_float_window(w)
+    return w ~= nil and desktop_float_titles[w.title] == true
+end
+
+local function center_floating_window(w)
+    local mon = w.monitor or hl.get_active_monitor()
+    if mon == nil then
+        return
     end
+
+    local target_w = math.floor(mon.width * 0.7)
+    local target_h = math.floor(mon.height * 0.7)
+    hl.dispatch(hl.dsp.window.resize({ x = target_w, y = target_h, relative = false, window = w }))
+
+    local mon_x = mon.x or 0
+    local mon_y = mon.y or 0
+    local target_x = mon_x + math.floor((mon.width - target_w) / 2)
+    local target_y = mon_y + math.floor((mon.height - target_h) / 2)
+    hl.dispatch(hl.dsp.window.move({ x = target_x, y = target_y, relative = false, window = w }))
+end
+
+bind(mainMod .. " + " .. float_key, function()
+    local w = hl.get_active_window()
+    if w == nil then
+        return
+    end
+
+    -- Capture the starting state before dispatching: only a tiled -> floating
+    -- transition should get the 70% centred geometry. Applying it after an
+    -- unfloat moves a window that Hyprland has just tiled.
+    local was_floating = w.floating
+
+    if is_desktop_float_window(w) then
+        if not was_floating then
+            hl.dispatch(hl.dsp.window.float({ action = "set", window = w }))
+        end
+        return
+    end
+
+    hl.dispatch(hl.dsp.window.float({ action = "toggle", window = w }))
+
+    if was_floating then
+        return
+    end
+
+    -- The pre-toggle state is authoritative. Re-read only to make sure focus
+    -- did not move to another window while the dispatcher ran; do not gate on
+    -- now.floating, which a snapshot-style API could report stale.
+    local now = hl.get_active_window()
+    if now == nil or now.address ~= w.address then
+        return
+    end
+
+    center_floating_window(now)
 end)
 
 bind(mainMod .. " + " .. record_key, hl.dsp.exec_cmd(home .. "/.local/bin/record-toggle.sh"))

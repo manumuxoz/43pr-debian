@@ -318,6 +318,39 @@ def from_wallpaper(path):
 
 HEX6 = re.compile(r"#[0-9a-fA-F]{6}\b")
 
+# Papirus' default-blue artwork: folder-blue* (including the bluegrey series)
+# and the user-blue* user-dir icons (user-blue-desktop, user-blue-home[-open]).
+# Everything else in Places with the same look is a same-directory symlink to
+# one of these files (folder-videos -> folder-video -> folder-blue-video,
+# folder-desktop -> user-desktop -> user-blue-desktop, ...).
+ICON_BLUE = re.compile(r"^(?:folder|user)-blue")
+
+
+def _blue_sources(places):
+    """Regular SVGs in one Places dir that carry Papirus' default-blue artwork."""
+    return {f.name: f for f in places.iterdir()
+            if f.suffix == ".svg" and not f.is_symlink() and ICON_BLUE.match(f.name)}
+
+
+def _blue_link_target(places, link, sources, limit=8):
+    """Name of the blue source behind a Places symlink, or None.
+
+    Papirus aliases are relative links inside the same Places directory. Follow
+    the chain (folder-videos -> folder-video -> folder-blue-video) and return
+    the final regular file only when it is part of the blue source set. Anything
+    absolute, in a subdirectory, cyclic or pointing elsewhere is ignored."""
+    seen = set()
+    cur = link
+    for _ in range(limit):
+        if not cur.is_symlink():
+            return cur.name if cur.is_file() and cur.name in sources else None
+        target = os.readlink(cur)
+        if os.path.dirname(target) not in ("", ".") or target in seen:
+            return None
+        seen.add(target)
+        cur = places / os.path.basename(target)
+    return None
+
 
 def _hex_hls(c):
     h = c.lstrip("#")
@@ -367,10 +400,20 @@ def set_icon_theme(name):
 
 
 def generate_icons(pal, dark):
-    """Write the inactive ICON_NAMES theme: Papirus' folder-blue* icons recolored to the palette accent.
+    """Write the inactive ICON_NAMES theme: Papirus' default-blue folder artwork
+    recolored to the palette accent.
+
     Hue is replaced, saturation/lightness are scaled relative to the icon's main
     blue, so shading and the neutral highlights survive. The system theme is
-    only read, never modified."""
+    only read, never modified.
+
+    Papirus publishes the same artwork under several names: folder-blue* files,
+    user-blue* files (Desktop/Home) and same-directory symlinks for the XDG user
+    dirs and legacy aliases (folder-videos, folder-downloads, folder-publicshare,
+    folder-desktop, user-home, ...). Matching folder-blue*.svg alone dropped
+    those aliases, so GTK fell back to the inherited Papirus theme and showed the
+    stock blue. The aliases are resolved here and recreated in the overlay on
+    top of the recolored files."""
     accent = next((pal[k] for k in ICON_ACCENT_KEYS if k in pal), None)
     if not accent:
         warn(f"no accent key found in palette (tried {ICON_ACCENT_KEYS}); folder icons unchanged")
@@ -381,17 +424,29 @@ def generate_icons(pal, dark):
         return 0
     places = sorted(d for d in base.glob("*/places")
                     if d.is_dir() and re.fullmatch(r"\d+x\d+", d.parent.name))
-    sources = {f: f.read_text() for d in places for f in d.glob("folder-blue*.svg")
-               if f.is_file() and not f.is_symlink()}
+    sources = set()
+    for d in places:
+        sources.update(_blue_sources(d).values())
+    if not sources:
+        warn(f"no default-blue folder artwork under {base}; folder icons unchanged")
+        return 0
+    texts = {f: f.read_text() for f in sources}
     counts = {}
-    for text in sources.values():
+    for text in texts.values():
         for c in HEX6.findall(text):
             counts[c.lower()] = counts.get(c.lower(), 0) + 1
     sat = [(n, c) for c, n in counts.items() if _hex_hls(c)[2] > 0.3]
     if not sat:
-        warn(f"no folder-blue*.svg with saturated colors under {base}; folder icons unchanged")
+        warn(f"no default-blue folder artwork with saturated colors under {base}; folder icons unchanged")
         return 0
-    _, ref_l, ref_s = _hex_hls(max(sat)[1])      # the icon's main blue
+    # The body is the frequent *bright* blue. Papirus' dark tab (#1d344f) is
+    # even more frequent than the body (#5294e2), so plain frequency would pick
+    # the tab as reference and wash the whole folder out to white.
+    def ref_weight(item):
+        n, c = item
+        _, l, s = _hex_hls(c)
+        return n * l * s
+    _, ref_l, ref_s = _hex_hls(max(sat, key=ref_weight)[1])
     ah, al, a_s = _hex_hls(accent)
 
     def recolor(m):
@@ -406,19 +461,21 @@ def generate_icons(pal, dark):
     shutil.rmtree(tmp, ignore_errors=True)
     written, dirs = 0, []
     for d in places:
+        srcs = _blue_sources(d)
+        if not srcs:
+            continue
         rel = d.relative_to(base).as_posix()
         out = tmp / rel
         out.mkdir(parents=True)
-        for f in d.iterdir():
-            if not f.name.startswith("folder-blue") and not f.is_symlink():
+        for src_name, f in srcs.items():
+            (out / src_name).write_text(HEX6.sub(recolor, texts[f]))
+            written += 1
+        for f in d.iterdir():                     # folder.svg, folder-videos.svg, user-desktop.svg...
+            if f.name in srcs or f.suffix != ".svg" or not f.is_symlink():
                 continue
-            if f.is_symlink():                    # folder.svg -> folder-blue.svg etc.
-                target = os.readlink(f)
-                if "/" not in target and target.startswith("folder-blue"):
-                    os.symlink(target, out / f.name)
-                    written += 1
-            elif f in sources:
-                (out / f.name).write_text(HEX6.sub(recolor, sources[f]))
+            target = _blue_link_target(d, f, srcs)
+            if target:                             # alias of a recolored file in this dir
+                os.symlink(target, out / f.name)
                 written += 1
         dirs.append(rel)
     index = ["[Icon Theme]", f"Name={name}", "Comment=Generated by 43pr theme.py",

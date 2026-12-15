@@ -1244,6 +1244,8 @@ Scope {
         property real iconX: 0; property real iconY: 0; property real textX: 0; property real textY: 0
         property real glyphXScale: 1; property int spacing: meter ? Math.round(4 * root.bs) : root.sizeIconGap
         property int padX: 0; property bool rich: false; property string variant: ""
+        // iconC draws its glyph through `text` (defMap[mid].g), not through `glyph`.
+        readonly property bool glyphAsText: !!(root.defMap[mod.mid] && root.defMap[mod.mid].g)
         readonly property var tn: root.tune(mid, root.vertical, variant)
         readonly property real iconYEff: meter && ringOn && tn.ringIconY !== null ? tn.ringIconY : tn.iconY
         readonly property real padEff: padX + tn.pad
@@ -1298,7 +1300,9 @@ Scope {
                 font.family: mod.glyphFont; font.pixelSize: mod.glyphSize + mod.tn.glyphSize
                 layer.enabled: mod.tn.brightness !== 0
                 layer.effect: MultiEffect { brightness: mod.tn.brightness }
-                renderType: Text.NativeRendering
+                // QtRendering keeps sub-pixel positions, so the glyph stays centred in
+                // its slot at fractional DPR (1.75x); NativeRendering snaps the baseline.
+                renderType: Text.QtRendering
                 transform: [
                     Translate { x: mod.iconX + mod.tn.iconX; y: mod.iconY + mod.iconYEff },
                     Scale {
@@ -1316,7 +1320,9 @@ Scope {
                 text: mod.shown; textFormat: mod.rich ? Text.StyledText : Text.PlainText; color: mod.fg
                 font.family: (root.defMap[mod.mid] && root.defMap[mod.mid].g) ? Theme.iconFont : Theme.fontFamily
                 font.bold: mod.bold
-                font.pixelSize: mod.baseSize + mod.tn.textSize; renderType: Text.NativeRendering
+                font.pixelSize: mod.baseSize + mod.tn.textSize
+                // Icon glyphs need sub-pixel centring; UI text stays native-hinted.
+                renderType: mod.glyphAsText ? Text.QtRendering : Text.NativeRendering
                 layer.enabled: mod.tn.brightness !== 0
                 layer.effect: MultiEffect { brightness: mod.tn.brightness }
                 transform: Translate { x: mod.textX + mod.tn.textX; y: mod.textY + mod.tn.textY }

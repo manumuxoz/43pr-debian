@@ -61,8 +61,18 @@ qs ipc -p "$HOME/.config/quickshell/hyprquickpaper" call hyprquickpaper close \
     >/dev/null 2>&1 || true
 
 # Misma lógica que hyprquickpaper/commands.sh: awww real o shim Debian.
-if command -v awww >/dev/null 2>&1; then
-    awww img "$img" -t random --transition-duration 1
+# Un vídeo antiguo taparía el fondo estático; se detiene antes de aplicar.
+pkill -CONT -x mpvpaper 2>/dev/null || true
+pkill -x mpvpaper 2>/dev/null || true
+rm -f "$cache/last-live"
+# El helper compone el lienzo con los márgenes de Hyprland; `fill` es el modo
+# de respaldo si no se puede componer.
+fit="$HOME/.config/43pr/bin/wallpaper-fit.py"
+if [[ -f "$fit" ]] && command -v python3 >/dev/null 2>&1 \
+        && python3 "$fit" "$img" fill; then
+    :
+elif command -v awww >/dev/null 2>&1; then
+    awww img "$img" -t none
 else
     "$HOME/.local/bin/awww" img "$img"
 fi

@@ -44,9 +44,29 @@ Scope {
     property string startAction: ""
     signal idle()
 
+    // Greeter mode: the same lock UI is reused by the greetd greeter. The
+    // session lock, preview and PAM objects stay inactive; authentication is
+    // delegated to greetd-ipc.py, which starts the user session on success.
+    property bool greeterMode: false
+    property string greeterUser: ""
+    property string greeterState: "idle"   // idle | starting | info | prompt | validating | session | error
+    property bool greeterAnswered: false
+    property bool greeterFpBusy: false
+    property bool greeterFpFailed: false
+    property string greeterFpMessage: ""
+    property bool greeterBridgeFailed: false
+    readonly property string greeterBridge: Quickshell.env("43PR_GREETER_BRIDGE")
+        || "/etc/43pr-greeter/greetd-ipc.py"
+
     // true while anything exists that must NOT be destroyed
-    readonly property bool busy: sessionLock.locked || previewing || shot.running || unlocking
-    readonly property bool fpShowStatus: fingerprint.showStatus
+    readonly property bool busy: greeterMode || sessionLock.locked || previewing || shot.running || unlocking
+    readonly property bool fpShowStatus: greeterMode
+        ? (greeterState === "idle" || greeterState === "starting" || greeterState === "info"
+           || greeterState === "prompt" || greeterState === "validating")
+        : fingerprint.showStatus
+    readonly property bool fpBusy: greeterMode ? greeterFpBusy : fingerprint.busy
+    readonly property bool fpFailed: greeterMode ? greeterFpFailed : fingerprint.failed
+    readonly property string fpMessage: greeterMode ? greeterFpMessage : fingerprint.message
     onBusyChanged: if (busy) idleCheck.stop(); else idleCheck.restart()
     // grace period so the unlock request reaches the compositor before we get destroyed
     Timer { id: idleCheck; interval: 1500; onTriggered: if (!root.busy) root.idle() }
@@ -74,10 +94,13 @@ Scope {
     // users offered by the switch button (regular accounts, you first)
     property var users: []
     property int userIdx: 0
-    readonly property string activeUser: users.length > 0 ? users[userIdx % users.length] : sysUser
-    readonly property bool ownUser: activeUser === sysUser
+    readonly property string activeUser: greeterMode
+        ? (greeterUser !== "" ? greeterUser : (users.length > 0 ? users[0] : sysUser))
+        : (users.length > 0 ? users[userIdx % users.length] : sysUser)
+    readonly property bool ownUser: greeterMode ? true : activeUser === sysUser
 
     function cycleUser() {
+        if (greeterMode) return
         if (users.length < 2 || checking) return
         userIdx = (userIdx + 1) % users.length
         buffer = ""
@@ -103,8 +126,12 @@ Scope {
     readonly property string fontFamily: cfg.font === "theme" ? Theme.fontFamily : (cfg.font ?? "Roboto Mono")
     readonly property string iconFont: Theme.iconFont
 
-    // profile picture (same files as the system page) + name
-    readonly property string imgDir: Quickshell.env("HOME") + "/.config/quickshell/assets/imgs"
+    // profile picture (same files as the system page) + name.
+    // In greeter mode the installer copies the user's pictures to a location
+    // readable by _greetd (HOME is not accessible to the greeter account).
+    readonly property string imgDir: greeterMode
+        ? (Quickshell.env("43PR_GREETER_IMGS") || "/var/lib/43pr-greeter/imgs")
+        : Quickshell.env("HOME") + "/.config/quickshell/assets/imgs"
     readonly property string pfpCustom: imgDir + "/pfp_custom"
     readonly property string pfpDefault: imgDir + "/pfp3.png"
     property bool pfpCustomExists: false
@@ -407,6 +434,7 @@ Scope {
     }
 
     function openSettings(screenName, w, h) {
+        if (greeterMode) return
         settingsScreenName = screenName
         settingsScreenW = w
         settingsScreenH = h
@@ -453,6 +481,12 @@ Scope {
                     o.font = s.font
                 if (typeof s.userText === "string")
                     o.userText = s.userText.slice(0, 40)
+                if (root.greeterMode) {
+                    // There is no user desktop to screenshot; always use the
+                    // shared wallpaper in the greeter compositor.
+                    o.useScreenshot = true
+                    o.useWallpaper = true
+                }
                 root.cfg = o
                 if (s.collapsed && typeof s.collapsed === "object" && !Array.isArray(s.collapsed))
                     root.collapsedSections = s.collapsed
@@ -474,6 +508,8 @@ Scope {
     // videos / GIFs use the first-frame PNG that commands.sh already extracts
     // ======================================================================
     property string wallpaperSrc: ""
+    // theme.py keeps this shared copy in sync for the lock and greeter.
+    readonly property string greeterWallpaper: "/var/lib/hyprlogin/wallpaper.jpg"
 
     function fileUrl(p) {
         return "file://" + encodeURI(p).replace(/#/g, "%23")
@@ -485,6 +521,7 @@ Scope {
         printErrors: false
         onFileChanged: reload()
         onLoaded: {
+            if (root.greeterMode) return
             const p = text().trim()
             if (p === "") return
             const low = p.toLowerCase()
@@ -569,6 +606,10 @@ Scope {
     Component.onCompleted: {
         refreshKb()
         pfpCheck.running = true
+        if (greeterMode) {
+            wallpaperSrc = greeterWallpaper
+            refreshWeather()
+        }
         if (startAction !== "") dispatch(startAction)
         if (!busy) idleCheck.restart()   // a no-op action must not keep us loaded forever
     }
@@ -833,6 +874,7 @@ Scope {
     // ======================================================================
     function submit(isPreview) {
         if (checking || buffer === "") return
+        if (greeterMode) { greeterSubmit(); return }
         checking = true
         failed = false
         if (isPreview) { previewTimer.restart(); return }   // fake attempt
@@ -840,8 +882,165 @@ Scope {
         if (!pam.start()) failAuth("Could not start authentication")
     }
 
+    // ---- greetd bridge (greeterMode) -------------------------------------
+    // The same conversation handling as the old standalone greeter: PAM info
+    // messages (fingerprint) are shown in the lock's fingerprint row, a typed
+    // password waits for the secret prompt, and errors reuse the fail text.
+    function greeterSend(message) {
+        if (greeterIpc.running)
+            greeterIpc.write(JSON.stringify(message) + "\n")
+    }
+
+    function greeterStart() {
+        if (greeterState === "starting" || greeterState === "validating" || greeterState === "session")
+            return
+        if (!greeterIpc.running) {
+            greeterState = "idle"
+            return
+        }
+        greeterWatchdog.stop()
+        greeterAnswered = false
+        greeterState = "starting"
+        greeterFpBusy = false
+        greeterFpFailed = false
+        greeterFpMessage = ""
+        failed = false
+        failText = ""
+        greeterSend({ "cmd": "start", "username": activeUser })
+    }
+
+    function greeterSubmit() {
+        if (greeterState === "session") return
+        failed = false
+        if (greeterState === "error" || greeterState === "idle") {
+            checking = true
+            greeterStart()
+            return
+        }
+        // While PAM is scanning a fingerprint the secret prompt has not
+        // arrived yet; the typed password is kept for that prompt and the
+        // field stays editable until then.
+        if (greeterState === "info" || greeterState === "starting") return
+        if (greeterState === "prompt" && !greeterAnswered) {
+            checking = true
+            greeterAnswered = true
+            greeterState = "validating"
+            greeterSend({ "cmd": "respond", "value": buffer })
+            greeterWatchdog.restart()
+        }
+    }
+
+    function greeterFpAction() {
+        if (greeterState === "error" || greeterState === "idle") {
+            failed = false
+            failText = ""
+            greeterStart()
+        } else if (greeterState === "info" || greeterState === "starting") {
+            greeterSend({ "cmd": "cancel" })
+            greeterState = "idle"
+            greeterAnswered = false
+            greeterFpBusy = false
+            greeterFpMessage = ""
+            checking = false
+        }
+    }
+
+    function greeterFallback() {
+        if (greeterIpc.running) {
+            greeterState = "session"
+            greeterFpMessage = "Abriendo login clásico…"
+            greeterSend({ "cmd": "fallback" })
+            return
+        }
+        // The bridge is gone, so ask the system to stop this qs; start.sh then
+        // execs hyprlogin. execDetached survives the shell being terminated.
+        Quickshell.execDetached(["pkill", "-TERM", "-f", Quickshell.shellPath("shell.qml")])
+    }
+
+    function greeterHandleLine(line) {
+        var message
+        try { message = JSON.parse(line) } catch (e) { return }
+        switch (message.event) {
+        case "ready":
+            greeterBridgeFailed = false
+            if (message.user) greeterUser = message.user
+            if (greeterState === "idle") greeterStart()
+            break
+        case "info":
+            greeterState = "info"
+            greeterFpBusy = true
+            greeterFpFailed = false
+            greeterFpMessage = message.text || "Touch the fingerprint sensor"
+            break
+        case "prompt":
+            greeterState = "prompt"
+            greeterFpBusy = false
+            greeterFpMessage = ""
+            lastPamMessage = message.text || "Password"
+            if (buffer !== "" && !greeterAnswered) {
+                checking = true
+                greeterAnswered = true
+                greeterState = "validating"
+                greeterSend({ "cmd": "respond", "value": buffer })
+                greeterWatchdog.restart()
+            }
+            break
+        case "validating":
+            greeterState = "validating"
+            checking = true
+            greeterFpBusy = false
+            break
+        case "error":
+            greeterWatchdog.stop()
+            greeterState = "error"
+            greeterFpBusy = false
+            greeterFpFailed = true
+            greeterFpMessage = message.message || ""
+            failAuth(message.message || "Authentication failed")
+            break
+        case "started":
+            greeterWatchdog.stop()
+            greeterState = "session"
+            checking = false
+            greeterFpBusy = false
+            greeterFpMessage = message.message || "Starting session…"
+            break
+        case "fallback":
+            greeterState = "session"
+            greeterFpMessage = message.message || "Opening classic login…"
+            break
+        }
+    }
+
+    Process {
+        id: greeterIpc
+        command: ["/usr/bin/python3", root.greeterBridge]
+        stdinEnabled: true
+        running: root.greeterMode
+        stdout: SplitParser { onRead: line => root.greeterHandleLine(line) }
+        stderr: SplitParser { onRead: line => console.warn("43pr-greeter:", line) }
+        onExited: (exitCode, exitStatus) => {
+            if (!root.greeterMode) return
+            root.greeterBridgeFailed = true
+            if (root.greeterState !== "session")
+                root.failAuth("El servicio de login se ha detenido")
+        }
+    }
+
+    Timer {
+        id: greeterWatchdog
+        interval: 20000
+        onTriggered: {
+            if (!root.greeterMode) return
+            root.greeterSend({ "cmd": "cancel" })
+            root.greeterState = "error"
+            root.failAuth("Authentication timed out")
+        }
+    }
+
     function failAuth(msg) {
         authWatchdog.stop()
+        if (greeterMode) greeterWatchdog.stop()
         failText = msg
         buffer = ""
         checking = false
@@ -849,6 +1048,17 @@ Scope {
     }
 
     function cancelAuth() {
+        if (greeterMode) {
+            greeterWatchdog.stop()
+            greeterSend({ "cmd": "cancel" })
+            greeterState = "idle"
+            greeterAnswered = false
+            greeterFpBusy = false
+            greeterFpFailed = false
+            greeterFpMessage = ""
+            checking = false
+            return
+        }
         authWatchdog.stop()
         pam.abort()
         checking = false
@@ -1684,6 +1894,7 @@ Scope {
         id: lv
         property string screenName: ""
         property bool preview: false
+        property bool greeter: false
 
         readonly property real ui: height / 1080
         property real reveal: 0
@@ -1981,7 +2192,7 @@ Scope {
                 // switch user: minimal arrow, right-aligned, no background
                 Item {
                     id: switchBtn
-                    visible: root.cfg.showSwitchUser && !root.unlocking
+                    visible: !root.greeterMode && root.cfg.showSwitchUser && !root.unlocking
                     anchors.right: parent.right
                     anchors.rightMargin: Math.max(8 * lv.ui, field.radius * 0.6)
                     anchors.verticalCenter: parent.verticalCenter
@@ -2033,10 +2244,10 @@ Scope {
                     text: "\uee40"
                     font.family: root.iconFont
                     font.pixelSize: 13 * lv.ui
-                    color: fingerprint.busy ? root.colorOf("checkColor")
-                         : fingerprint.failed ? root.colorOf("failColor")
+                    color: root.fpBusy ? root.colorOf("checkColor")
+                         : root.fpFailed ? root.colorOf("failColor")
                          : root.colorOf("dotColor")
-                    opacity: fingerprint.busy ? 0.95 : 0.6
+                    opacity: root.fpBusy ? 0.95 : 0.6
                 }
                 Text {
                     id: fpText
@@ -2044,13 +2255,13 @@ Scope {
                     anchors.leftMargin: 7 * lv.ui
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    text: fingerprint.message !== "" ? fingerprint.message
-                                                     : "Touch the fingerprint sensor"
+                    text: root.fpMessage !== "" ? root.fpMessage
+                                                : "Touch the fingerprint sensor"
                     elide: Text.ElideRight
                     font.family: root.fontFamily
                     font.pixelSize: 12 * lv.ui
-                    color: fingerprint.failed ? root.colorOf("failColor")
-                                              : root.colorOf("dotColor")
+                    color: root.fpFailed ? root.colorOf("failColor")
+                                         : root.colorOf("dotColor")
                     opacity: 0.8
                 }
                 MouseArea {
@@ -2060,7 +2271,8 @@ Scope {
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
                         root.wake()
-                        if (fingerprint.busy) fingerprint.cancel(false)
+                        if (root.greeterMode) root.greeterFpAction()
+                        else if (root.fpBusy) fingerprint.cancel(false)
                         else fingerprint.retryNow()
                     }
                 }
@@ -2161,6 +2373,29 @@ Scope {
                 color: Theme.textDim
             }
 
+            // Classic hyprlogin fallback, only when greetd authentication is
+            // unavailable. Keeps the normal greeter identical to the lock.
+            Text {
+                id: classicLogin
+                visible: root.greeterMode && (root.greeterState === "error" || root.greeterBridgeFailed)
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 24 * lv.ui
+                text: "Login clásico"
+                font.family: Theme.fontFamily
+                font.pixelSize: 12 * lv.ui
+                color: Theme.textDim
+                opacity: classicArea.containsMouse ? 1.0 : 0.75
+                MouseArea {
+                    id: classicArea
+                    anchors.fill: parent
+                    anchors.margins: -8 * lv.ui
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.greeterFallback()
+                }
+            }
+
             // ---- settings window (only on the screen it was opened on) ---
             // no anchors.fill: a sized Loader would resize the card to the full screen
             Loader {
@@ -2209,6 +2444,32 @@ Scope {
                 anchors.fill: parent
                 screenName: pw.screen ? pw.screen.name : ""
                 preview: true
+            }
+        }
+    }
+
+    // greetd greeter: the real lock UI on every output. The greeter compositor
+    // has no session to lock, so this uses layer-shell panels instead of
+    // WlSessionLock; authentication comes from the greetd bridge.
+    Variants {
+        model: root.greeterMode ? Quickshell.screens : []
+
+        delegate: PanelWindow {
+            id: gw
+            required property var modelData
+            screen: modelData
+            anchors { top: true; bottom: true; left: true; right: true }
+            color: "transparent"
+            exclusionMode: ExclusionMode.Ignore
+            WlrLayershell.layer: WlrLayer.Overlay
+            WlrLayershell.namespace: "43pr-greeter"
+            WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+
+            LockView {
+                anchors.fill: parent
+                screenName: gw.modelData ? gw.modelData.name : ""
+                preview: false
+                greeter: true
             }
         }
     }

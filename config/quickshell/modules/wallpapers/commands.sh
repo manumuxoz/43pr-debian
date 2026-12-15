@@ -14,6 +14,19 @@ case "$resize" in
     *)       awww_resize=crop;    mpv_scale="--panscan=1.0" ;;
 esac
 
+fit="$HOME/.config/43pr/bin/wallpaper-fit.py"
+
+# Compone la imagen en un lienzo con los márgenes de Hyprland (general:gaps_out)
+# y lo aplica por salida. Si el helper no está o falla, full-bleed de antes.
+apply_still() {
+    local image="$1"
+    if [[ -f "$fit" ]] && command -v python3 >/dev/null 2>&1 \
+            && python3 "$fit" "$image" "$resize"; then
+        return 0
+    fi
+    awww img "$image" --resize "$awww_resize" -t none
+}
+
 [[ -f "$img" ]] || { echo "commands.sh: not a file: $img" >&2; exit 1; }
 mkdir -p "$HOME/.cache/43pr"
 echo "$img" > "$HOME/.cache/43pr/last-wallpaper"
@@ -37,7 +50,7 @@ case "${img,,}" in
         # On Debian mpvpaper is optional: without it, keep the extracted still.
         pkill -CONT -x mpvpaper 2>/dev/null || true; pkill -x mpvpaper 2>/dev/null || true
         if [[ -n "$theme_img" ]]; then
-            awww img "$theme_img" --resize "$awww_resize" -t none
+            apply_still "$theme_img"
         fi
         if command -v mpvpaper >/dev/null 2>&1; then
             setsid -f mpvpaper -o "no-audio loop hwdec=auto $mpv_scale" '*' "$img" \
@@ -52,8 +65,9 @@ case "${img,,}" in
         pkill -CONT -x mpvpaper; pkill -x mpvpaper
         rm -f "$HOME/.cache/43pr/last-live"
 
-        # awww handles GIFs natively and keeps them animated
-        awww img "$img" --resize "$awww_resize" -t none
+        # awww handles GIFs natively; los GIF animados se quedan full-bleed
+        # porque el helper sólo compone imágenes estáticas.
+        apply_still "$img"
 
         # theme.py wants a still image, so use the first frame for animated formats
         case "${img,,}" in
