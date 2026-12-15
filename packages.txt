@@ -146,8 +146,8 @@ sudo apt install systemd-zram-generator thermald systemd-oomd powertop
 #   tesseract-ocr + tesseract-ocr-spa -> tesseract + Spanish language data (OCR)
 #   socat                             -> config/hypr/scripts/live-wallpaper-pause.sh
 # Example: sudo apt install pulseaudio-utils tesseract-ocr tesseract-ocr-spa socat
-# Do not turn this into a pacman/AUR list: the upstream Updates/Storage/Keybinds
-# pages still mention Arch tooling, but this file is Debian package management.
+# This file and the Settings pages use Debian package management only
+# (apt/apt-get/dpkg, /var/cache/apt, tesseract-ocr-<lang>); there is no AUR.
 
 # ---------------------------------------------------------------------------
 # Optional extras NOT packaged in Debian

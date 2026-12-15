@@ -13,7 +13,6 @@ import Quickshell.Bluetooth
 import Quickshell.Services.SystemTray
 import Quickshell.Services.Pipewire
 import Quickshell.Services.UPower
-import Quickshell.Services.Mpris
 Scope {
     id: root
     readonly property var defaults: ({
@@ -47,6 +46,9 @@ Scope {
     readonly property var styles: ["floating", "joined", "strip", "islands"]
     readonly property var sections: ["start", "midLeft", "center", "midRight", "end"]
     required property string edge
+    // Bumped whenever a bar panel moves/resizes. Layer-shell regions do not track their
+    // child items automatically, so every bar window re-sends its input mask on change.
+    property int maskVersion: 0
     readonly property var config: cfg
     Component.onCompleted: { if (root.edge === "top") BluetoothState.init(); }
     FileView {
@@ -129,35 +131,11 @@ Scope {
     }
     Scope {
         id: mq
-        readonly property var musicPlayers: [
-            "spotify", "spotifyd", "spotify_player", "spotify-launcher", "mpd", "mopidy", "cmus",
-            "rhythmbox", "strawberry", "amberol", "lollypop", "deadbeef", "audacious",
-            "quodlibet", "clementine", "elisa", "youtube-music", "ncspot"
-        ]
-        readonly property var browserPlayers: [
-            "firefox", "librewolf", "zen", "chromium", "chrome", "google-chrome", "brave",
-            "vivaldi", "opera", "edge", "microsoft-edge", "plasma-browser-integration"
-        ]
-        readonly property var musicSites: [
-            "music.youtube.com", "open.spotify.com", "soundcloud.com", "bandcamp.com",
-            "music.apple.com", "tidal.com", "deezer.com", "music.amazon.", "pandora.com",
-            "qobuz.com", "listen.tidal.com", "radio.", "last.fm"
-        ]
-        function isMusic(p) {
-            const name = (p.dbusName ?? "").replace("org.mpris.MediaPlayer2.", "").split(".")[0].toLowerCase();
-            if (musicPlayers.indexOf(name) >= 0) return true;
-            if (browserPlayers.indexOf(name) < 0) return false;
-            if ((p.trackAlbum ?? "") !== "") return true;
-            const u = String((p.metadata ?? {})["xesam:url"] ?? "").toLowerCase();
-            return musicSites.some(s => u.indexOf(s) >= 0);
-        }
-        readonly property var livePlayer: {
-            const all = Mpris.players.values;
-            const ps = cfg.mediaMusicOnly ? all.filter(p => isMusic(p)) : all;
-            return ps.find(p => p.isPlaying)
-                ?? ps.find(p => (p.trackTitle ?? "") !== "")
-                ?? ps[0] ?? null;
-        }
+        // Shared with the media OSD, lock screen and lyrics card so every surface
+        // shows and controls the same player.
+        readonly property var livePlayer: cfg.mediaMusicOnly
+            ? MediaService.active
+            : MediaService.pick(false)
         readonly property bool livePlaying: livePlayer !== null && livePlayer.isPlaying
         property bool playing: false
         onLivePlayingChanged: { if (livePlaying) { playTimer.stop(); playing = true; } else playTimer.restart(); }
@@ -1012,8 +990,9 @@ Scope {
         return a > 0 ? 1 : -1;
     }
     PwObjectTracker { objects: [Pipewire.defaultAudioSink] }
-    Process { id: runner }
-    function run(cmd) { runner.command = ["sh", "-c", cmd]; runner.running = true; }
+    // Fire-and-forget. The old shared Process discarded a click whenever the
+    // previous command was still running (very common for qs ipc calls).
+    function run(cmd) { Quickshell.execDetached(["sh", "-c", cmd]) }
     function mediaAct(kind) {
         const p = mq.livePlayer;
         if (!p) return;
@@ -1050,10 +1029,13 @@ Scope {
         }
         onPositionChanged: mouse => {
             if (!pressed || owner === null || !owner.dragAllowed) return;
+            // Only the left button reorders modules. A right-button drag used to
+            // start a module drag and suppress the context action.
+            if (!(mouse.buttons & Qt.LeftButton)) return;
             const sp = dm.mapToItem(null, mouse.x, mouse.y);
             const dx = sp.x - startScene.x, dy = sp.y - startScene.y;
             if (!dragging) {
-                if (Math.hypot(dx, dy) < 10) return;
+                if (Math.hypot(dx, dy) < 14) return;
                 dragging = true;
                 suppressClick = true;
                 owner.dragging = true;
@@ -1208,6 +1190,7 @@ Scope {
         id: rg; property real level: 0; property string glyph: ""; property string glyphFont: Theme.iconFont
         property string mid: ""; property color fg: IconTune.color(mid, "normal"); property bool warning: false
         property int size: 0; property real strokeRatio: 0.09; property real minStroke: 1.5
+        property real glyphScale: 1; property real glyphDx: 0; property real glyphDy: 0
         readonly property int diameter: size > 0 ? size
             : Math.max(10, Math.min(root.panelThick - 4, Math.round(root.sz.icon * 1.5)))
         readonly property real stroke: Math.max(minStroke, diameter * strokeRatio)
@@ -1240,8 +1223,13 @@ Scope {
             }
         }
         Text {
-            anchors.centerIn: parent; text: rg.glyph; color: rg.fg; font.family: rg.glyphFont
-            font.pixelSize: Math.round(rg.diameter * 0.5); renderType: Text.NativeRendering
+            text: rg.glyph; color: rg.fg; font.family: rg.glyphFont
+            font.pixelSize: Math.max(4, Math.round(rg.diameter * 0.5 * rg.glyphScale))
+            // QtRendering keeps sub-pixel offsets; NativeRendering snaps the baseline and
+            // makes the smaller Tabler glyphs (RAM/GPU) look off-centre at 1.75x DPR.
+            renderType: Text.QtRendering
+            x: Math.round((rg.width - width) / 2 + rg.glyphDx)
+            y: Math.round((rg.height - height) / 2 + rg.glyphDy)
         }
     }
     component Mod: Interactive {
@@ -1251,7 +1239,7 @@ Scope {
         property string numText: ""; property real ringLevel: 0; property string ringGlyph: ""
         property string plainGlyph: ""; property Component plainIcon: null; property string glyphFont: Theme.iconFont
         readonly property bool asLabel: meter && labelOn && !ringOn
-        property real meterScale: 1; property real glyphSize: meter ? Math.round((root.sz.icon - 2) * meterScale) : 16; property real baseSize: meter ? Math.max(4, Math.round(10 * meterScale * cfg.scale * root.bs)) : 11
+        property real meterScale: 1; property real glyphSize: Math.round((root.sz.icon - 2) * (meter ? meterScale : 1)); property real baseSize: meter ? Math.max(4, Math.round(10 * meterScale * cfg.scale * root.bs)) : 11
         property string tone: "normal"; property bool bold: false; property real xOffset: 0; property real yOffset: 0
         property real iconX: 0; property real iconY: 0; property real textX: 0; property real textY: 0
         property real glyphXScale: 1; property int spacing: meter ? Math.round(4 * root.bs) : root.sizeIconGap
@@ -1272,6 +1260,9 @@ Scope {
             RingGauge {
                 size: Math.max(10, Math.min(root.panelThick - 4, Math.round(Math.max(4, Math.round(10 * mod.meterScale * cfg.scale * root.bs)) * 2.3)) + mod.tn.ringSize)
                 strokeRatio: 0.08; minStroke: 1.2
+                glyphScale: mod.tn.ringGlyphScale
+                glyphDx: mod.tn.ringGlyphX
+                glyphDy: mod.tn.ringGlyphY
                 mid: mod.mid; level: mod.ringLevel; glyph: mod.ringGlyph; fg: mod.fg; warning: mod.warning
             }
         }
@@ -1333,7 +1324,7 @@ Scope {
         }
     }
     component StatBadge: Interactive {
-        id: stat; anchors.verticalCenterOffset: 1; property string label: ""; property string icon: ""
+        id: stat; property string label: ""; property string icon: ""
         property string iconFont: Theme.iconFont; property int pct: 0; property bool known: true
         property bool isTemp: false; property string valueText: known ? String(pct) : "–"
         property string unit: known ? (isTemp ? "°C" : "%") : ""; property real level: known ? pct / 100 : 0
@@ -1383,6 +1374,9 @@ Scope {
                 RingGauge {
                     mid: stat.mid; visible: stat.ring; Layout.alignment: Qt.AlignCenter; size: stat.ringPx
                     strokeRatio: 0.08; minStroke: 1.2; level: stat.level; glyph: stat.icon; glyphFont: stat.iconFont
+                    glyphScale: stat.tn.ringGlyphScale
+                    glyphDx: stat.tn.ringGlyphX
+                    glyphDy: stat.tn.ringGlyphY
                     fg: stat.fg; warning: stat.warning; animateLevel: false
                     transform: Translate { x: stat.tn.iconX; y: stat.tn.iconY }
                 }
@@ -1428,6 +1422,11 @@ Scope {
         readonly property int padAlong: root.islands ? 0
             : cfg.stripPad + 6 + (root.stripSections ? root.fg.cornerPad : 0)
         z: dragActive ? 100 : 0
+        onXChanged: root.maskVersion++
+        onYChanged: root.maskVersion++
+        onWidthChanged: root.maskVersion++
+        onHeightChanged: root.maskVersion++
+        onVisibleChanged: root.maskVersion++
         width: root.vertical ? root.panelThick : laneItem.implicitWidth + padAlong
         height: root.vertical ? laneItem.implicitHeight + padAlong : root.panelThick
         radius: root.barRadius; color: root.joined || root.islands ? "transparent" : root.bgColor
@@ -1508,9 +1507,11 @@ Scope {
                         text: mq.text; color: Theme.text; font.family: Theme.fontFamily
                         font.pixelSize: root.sz.mq
                         renderType: root.vertical ? Text.QtRendering : Text.NativeRendering
-                        width: index === 0 ? (mq.animating ? mq.textW : strip.titleW)
+                        // During the marquee hold the strip is still at x=0: elide instead
+                        // of hard-clipping the first copy.
+                        width: index === 0 ? (mq.animating && !mq.hold ? mq.textW : strip.titleW)
                                            : implicitWidth
-                        elide: index === 0 && !mq.animating ? Text.ElideRight : Text.ElideNone
+                        elide: index === 0 && (!mq.animating || mq.hold) ? Text.ElideRight : Text.ElideNone
                     }
                 }
             }
@@ -2035,7 +2036,8 @@ Component {
             readonly property bool playing: mq.playing
             readonly property bool minimal: cfg.mediaStyle === "minimal"
             readonly property real len: minimal ? dots.width : strip.totalW
-            implicitWidth: root.vertical ? root.panelThick : len + 20; implicitHeight: root.vertical ? len + 20 : 18
+            implicitWidth: root.vertical ? root.panelThick : len + 20
+            implicitHeight: root.vertical ? len + 20 : Math.max(18, Math.ceil(root.sz.mq * 1.7))
             tip: mq.text; primaryHint: playing ? "Pause" : "Play"; secondaryHint: "Next track"
             tertiaryHint: "Previous track"; onPrimary: root.mediaAct("toggle"); onSecondary: root.mediaAct("next")
             onTertiary: root.mediaAct("prev")
@@ -2187,15 +2189,41 @@ Component {
             }
             implicitWidth: root.frameOn ? 0 : (root.vertical ? root.panelThick + root.effEdge : 0)
             implicitHeight: root.frameOn ? 0 : (root.vertical ? 0 : root.panelThick + root.effEdge)
-            exclusionMode: ExclusionMode.Ignore   // space is reserved by the separate reserve window below
+            // Reserve screen space from this one surface. The separate empty reserve
+            // window is only needed in screen-frame mode, where this window is fullscreen
+            // and cannot use Auto without reserving the whole screen.
+            readonly property bool reservesSpace: root.hasMods && cfg.noReserve.split(",").indexOf(root.edge) < 0
+            exclusionMode: !root.frameOn && reservesSpace ? ExclusionMode.Auto : ExclusionMode.Ignore
             color: "transparent"
             visible: root.barVisible
             mask: Region {
-                Region { x: frame.x + startPanel.x; y: frame.y + startPanel.y; width: startPanel.visible ? startPanel.width : 0; height: startPanel.visible ? startPanel.height : 0 }
-                Region { x: frame.x + midLeftPanel.x; y: frame.y + midLeftPanel.y; width: midLeftPanel.visible ? midLeftPanel.width : 0; height: midLeftPanel.visible ? midLeftPanel.height : 0 }
-                Region { x: frame.x + clockPanel.x; y: frame.y + clockPanel.y; width: clockPanel.visible ? clockPanel.width : 0; height: clockPanel.visible ? clockPanel.height : 0 }
-                Region { x: frame.x + midRightPanel.x; y: frame.y + midRightPanel.y; width: midRightPanel.visible ? midRightPanel.width : 0; height: midRightPanel.visible ? midRightPanel.height : 0 }
-                Region { x: frame.x + endPanel.x; y: frame.y + endPanel.y; width: endPanel.visible ? endPanel.width : 0; height: endPanel.visible ? endPanel.height : 0 }
+                id: barMask
+                // Item-based regions follow panel geometry and the frame transform
+                // automatically; the old x/y/width copies went stale after reflows.
+                Region { item: startPanel.visible ? startPanel : null }
+                Region { item: midLeftPanel.visible ? midLeftPanel : null }
+                Region { item: clockPanel.visible ? clockPanel : null }
+                Region { item: midRightPanel.visible ? midRightPanel : null }
+                Region { item: endPanel.visible ? endPanel : null }
+            }
+            Connections {
+                target: root
+                function onMaskVersionChanged() { barMask.changed() }
+            }
+            Connections {
+                target: frame
+                function onXChanged() { barMask.changed() }
+                function onYChanged() { barMask.changed() }
+                function onWidthChanged() { barMask.changed() }
+                function onHeightChanged() { barMask.changed() }
+            }
+            // Fallback: some Qt versions do not emit width/height changes for every
+            // layout pass (auto-fit, tooltips, font metrics). Re-assert at a low rate.
+            Timer {
+                interval: 500
+                repeat: true
+                running: bar.visible
+                onTriggered: barMask.changed()
             }
             // ---- multi-edge helpers (valid because Ignore gives a fixed, full-length window) ----
             readonly property real ox: root.edge === "right" ? screen.width - width : 0
@@ -2393,7 +2421,7 @@ Component {
     }
     // Invisible window whose only job is to reserve screen space for the bar
     Variants {
-        model: root.barLive && root.barVisible && cfg.noReserve.split(",").indexOf(root.edge) < 0 && root.hasMods ? root.screenList : []
+        model: root.barLive && root.frameOn && root.barVisible && cfg.noReserve.split(",").indexOf(root.edge) < 0 && root.hasMods ? root.screenList : []
         PanelWindow {
             required property var modelData
             screen: modelData

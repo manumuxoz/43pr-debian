@@ -485,7 +485,7 @@ Item {
 
     // ---- OCR languages ------------------------------------------------
 
-    // Arch package is tesseract-data-<code>
+    // Debian package is tesseract-ocr-<code> (underscores become hyphens).
     readonly property var ocrCatalog: [
         { code: "eng", label: "ENGLISH" },      { code: "spa", label: "SPANISH" },
         { code: "fra", label: "FRENCH" },       { code: "deu", label: "GERMAN" },
@@ -602,7 +602,7 @@ Item {
     Process {
         id: ocrInstaller
         property string code: ""
-        command: ["pkexec", "pacman", "-S", "--needed", "--noconfirm", "tesseract-data-" + code]
+        command: ["pkexec", "/usr/bin/apt-get", "install", "-y", "tesseract-ocr-" + code.replace(/_/g, "-")]
         onExited: (exitCode, exitStatus) => {
             const code = ocrInstaller.code
             page.ocrInstalling = ""
@@ -612,13 +612,26 @@ Item {
                     page.ocrSelected = page.ocrSelected.concat([code])
                     page.saveOcr()
                 }
+                ocrSync.running = true
             } else if (exitCode === 126 || exitCode === 127) {
                 page.ocrError = "Authentication cancelled or pkexec not found."
             } else {
-                page.ocrError = "Could not install tesseract-data-" + code + " (exit " + exitCode + ")."
+                page.ocrError = "Could not install tesseract-ocr-" + code.replace(/_/g, "-") + " (exit " + exitCode + ")."
             }
-            page.refreshOcr()
+            if (exitCode !== 0) page.refreshOcr()
         }
+    }
+
+    // The OCR binary is a user-local build whose TESSDATA_PREFIX only sees its own
+    // tessdata folder. Debian installs language files in /usr/share/tesseract-ocr/5,
+    // so mirror the new files into the local folder after a successful install.
+    Process {
+        id: ocrSync
+        command: ["sh", "-c",
+            "src=/usr/share/tesseract-ocr/5/tessdata; dst=\"$HOME/.local/opt/tesseract/usr/share/tesseract-ocr/5/tessdata\"; "
+            + "mkdir -p \"$dst\"; "
+            + "for f in \"$src\"/*.traineddata; do [ -e \"$f\" ] || continue; ln -sf \"$f\" \"$dst/$(basename \"$f\")\"; done"]
+        onExited: page.refreshOcr()
     }
 
     FileView {
@@ -1416,7 +1429,7 @@ Item {
                                   + page.ocrSelected.join(" + ") + ". "
                                   + "Click an installed language to toggle it (at least one stays on). "
                                   + "Languages marked + are not installed; clicking one installs "
-                                  + "tesseract-data-<code> with pacman (asks for your password via pkexec). "
+                                  + "tesseract-ocr-<code> with apt-get (asks for your password via pkexec). "
                                   + "Using several languages at once can be slower and less accurate. "
                                   + "Changes apply to the next OCR, no reload needed."
                         }

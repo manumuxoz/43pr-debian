@@ -1,5 +1,6 @@
 import qs.modules.osd
 import qs.components
+import qs.services
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Hyprland
@@ -33,6 +34,7 @@ Scope {
     property int borderOpacity: 0
     property int textSize: 16
     property int bottomGap: 80           // distance from the screen bottom
+    property int offsetMs: 0             // + shows lyrics later, - earlier
     property int dimOpacity: 35          // previous / next line brightness
 
     property int borderWidth: 1
@@ -109,6 +111,7 @@ Scope {
         borderWidth:   { min: 0,   max: 4,    def: 1 },
         textSize:      { min: 8,   max: 48,   def: 16 },
         bottomGap:     { min: 0,   max: 1000, def: 80 },
+        offsetMs:      { min: -2000, max: 2000, def: 0 },
         dimOpacity:    { min: 0,   max: 100,  def: 35 },
         animMs:        { min: 0,   max: 1000, def: 400 },
         wobble:        { min: 0,   max: 100,  def: 0 }
@@ -183,6 +186,9 @@ Scope {
     property real position: 0                    // seconds, interpolated between polls
     property real polledPos: 0
     property real polledAt: 0
+    property real pollStartedAt: 0
+    // Positive values show the lyrics later (useful when lrclib is early).
+    readonly property real effectivePosition: position + offsetMs / 1000
     readonly property bool playing: status === "Playing"
 
     onShownChanged: {
@@ -210,12 +216,15 @@ Scope {
     // "[mm:ss.xx] text" rows -> sorted [{ t, text }]; handles several stamps per row.
     function parseLrc(text) {
         var out = []
+        var shift = 0
+        var off = text.match(/\[offset:\s*(-?\d+)\]/i)
+        if (off) shift = (parseInt(off[1]) || 0) / 1000
         text.split("\n").forEach(function (l) {
             var re = /\[(\d+):(\d+(?:\.\d+)?)\]/g, m, ts = []
             while ((m = re.exec(l)) !== null) ts.push(parseInt(m[1]) * 60 + parseFloat(m[2]))
             if (ts.length === 0) return
             var t = l.replace(/\[\d+:\d+(?:\.\d+)?\]/g, "").trim()
-            ts.forEach(function (x) { out.push({ t: x, text: t === "" ? "♪" : t }) })
+            ts.forEach(function (x) { out.push({ t: Math.max(0, x + shift), text: t === "" ? "♪" : t }) })
         })
         out.sort(function (p, q) { return p.t - q.t })
         return out
@@ -225,7 +234,7 @@ Scope {
     readonly property int idx: {
         var r = -1
         for (var i = 0; i < lines.length; i++) {
-            if (lines[i].t <= position) r = i
+            if (lines[i].t <= effectivePosition) r = i
             else break
         }
         return r
@@ -274,9 +283,12 @@ Scope {
                  .trim()
         return c !== "" ? c : t
     }
-    function firstArtist(a) { return a.split(/[;,]/)[0].trim() }
+    function firstArtist(a) { return String(a || "").trim() }
 
     function fetchLyrics(k) {
+        // A slow lrclib request for the previous track must not block this one.
+        if (search.running) search.running = false
+        needStart = false
         lyricsKey = k
         lines = []
         if (cache[k] !== undefined) {
@@ -290,10 +302,13 @@ Scope {
     }
 
     function startSearch(step) {
+        // If a search for a previous track was interrupted, its onExited may have
+        // marked the state as error; starting the real request brings it back.
+        if (lyricsState !== "loading") lyricsState = "loading"
         var args = ["sh", "-c",
                     "printf '%s\\n%s\\n%s\\n' \"$1\" \"$2\" \"$3\"; shift 3; exec curl \"$@\"",
                     "sh", lyricsKey, String(step), String(length),
-                    "-sG", "--max-time", "8", "-A", "quickshell-lyrics/1.0",
+                    "-fsG", "--max-time", "8", "-A", "quickshell-lyrics/1.0",
                     "https://lrclib.net/api/search"]
         if (step === 0)
             args.push("--data-urlencode", "track_name=" + cleanTitle(title),
@@ -306,17 +321,27 @@ Scope {
 
     // Best synced match from a search result list. Returns the parsed lines, [] for
     // "no match", or undefined when the answer isn't a result list (network error).
+    function norm(s) {
+        return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()
+    }
     function pickLyrics(body, len) {
         var arr
         try { arr = JSON.parse(body) } catch (e) { return undefined }
         if (!Array.isArray(arr)) return undefined
-        var best = null, bestD = 1e9
+        var best = null, bestScore = 1e9
         arr.forEach(function (r) {
             if (!r || !r.syncedLyrics) return
             var d = (len > 0 && r.duration > 0) ? Math.abs(r.duration - len) : 0
-            if (d < bestD) { best = r; bestD = d }
+            // An exact title/artist match beats a closer duration from a cover,
+            // remix or live version. Compare cleaned titles so "Song - Remastered
+            // 2011" still matches lrclib's plain "Song" entry.
+            var score = d
+            if (norm(cleanTitle(r.trackName)) !== norm(cleanTitle(title))) score += 20
+            if (norm(r.artistName).indexOf(norm(artist)) < 0
+                    && norm(artist).indexOf(norm(r.artistName)) < 0) score += 10
+            if (score < bestScore) { best = r; bestScore = score }
         })
-        if (!best || (len > 0 && bestD > 8)) return []
+        if (!best || (len > 0 && bestScore > 12)) return []
         return parseLrc(best.syncedLyrics)
     }
 
@@ -324,7 +349,10 @@ Scope {
     // for an earlier track can never be mistaken for the current one.
     function onSearchDone(text) {
         var n1 = text.indexOf("\n"), n2 = text.indexOf("\n", n1 + 1), n3 = text.indexOf("\n", n2 + 1)
-        if (n1 < 0 || n2 < 0 || n3 < 0) return
+        if (n1 < 0 || n2 < 0 || n3 < 0) {
+            if (lyricsState === "loading") lyricsState = "error"
+            return
+        }
         var key = text.substring(0, n1)
         var step = parseInt(text.substring(n1 + 1, n2))
         var len = parseFloat(text.substring(n2 + 1, n3)) || 0
@@ -342,6 +370,13 @@ Scope {
     Process {
         id: search
         stdout: StdioCollector { onStreamFinished: root.onSearchDone(this.text) }
+        stderr: StdioCollector {
+            onStreamFinished: if (this.text.trim() !== "") console.warn("lyrics:", this.text.trim())
+        }
+        onExited: exitCode => {
+            if (exitCode !== 0 && root.lyricsState === "loading")
+                root.lyricsState = "error"
+        }
     }
 
     // Starts a queued search as soon as the previous one has ended.
@@ -373,18 +408,27 @@ Scope {
 
         status = pick[1]; artist = pick[2]; title = pick[3]
         polledPos = (parseFloat(pick[4]) || 0) / 1000000     // microseconds -> seconds
-        polledAt = Date.now()
+        // Anchor at the request start, not after stdout arrives, so the measured
+        // command latency no longer makes every lyric line late.
+        polledAt = root.pollStartedAt > 0 ? root.pollStartedAt : Date.now()
         position = polledPos
         length = (parseFloat(pick[5]) || 0) / 1000000
 
-        var k = (artist + "\t" + title).replace(/[\r\n]+/g, " ")
+        // Different edits/versions of the same title have different lengths; keep
+        // them apart so a radio edit does not reuse the album LRC.
+        var k = (artist + "\t" + title + "\t" + Math.round(length)).replace(/[\r\n]+/g, " ")
         if (k !== lyricsKey) fetchLyrics(k)
     }
 
     Process {
         id: poll
-        command: ["playerctl", "--all-players", "metadata", "--format",
-                  "{{playerName}}\t{{status}}\t{{artist}}\t{{title}}\t{{position}}\t{{mpris:length}}"]
+        // Follow the same player as the bar/OSD. `--all-players` made lyrics pick
+        // whichever playerctl listed first (often a browser), not the audible one.
+        command: MediaService.activeName !== ""
+            ? ["playerctl", "--player=" + MediaService.activeName, "metadata", "--format",
+               "{{playerName}}\t{{status}}\t{{artist}}\t{{title}}\t{{position}}\t{{mpris:length}}"]
+            : ["playerctl", "--all-players", "metadata", "--format",
+               "{{playerName}}\t{{status}}\t{{artist}}\t{{title}}\t{{position}}\t{{mpris:length}}"]
 
         stdout: StdioCollector {
             onStreamFinished: root.applyPoll(this.text)
@@ -396,7 +440,20 @@ Scope {
         repeat: true
         running: root.shown
         triggeredOnStart: true
-        onTriggered: { if (!poll.running) poll.running = true }
+        onTriggered: {
+            if (poll.running) return
+            root.pollStartedAt = Date.now()
+            poll.running = true
+        }
+    }
+    Connections {
+        target: MediaService
+        function onActiveNameChanged() {
+            if (root.shown && !poll.running) {
+                root.pollStartedAt = Date.now()
+                poll.running = true
+            }
+        }
     }
 
     // Smooth position between polls (the line changes on time, not once a second).
@@ -655,7 +712,7 @@ Scope {
 
                                                         // sweep position through the line, in letters
                                                         readonly property real p: root.lineSpan > 0
-                                                            ? (root.position - root.lineStart) / root.lineSpan : 1
+                                                            ? (root.effectivePosition - root.lineStart) / root.lineSpan : 1
                                                         readonly property real pos: p * total
 
                                                         // colour ramps in over ~3 letters, so the sweep is a soft wave
@@ -663,7 +720,7 @@ Scope {
                                                         readonly property real e: f * f * (3 - 2 * f)
 
                                                         // seconds since this letter started; drives the spring
-                                                        readonly property real t: root.position - root.lineStart
+                                                        readonly property real t: root.effectivePosition - root.lineStart
                                                                                   - (gi / total) * root.lineSpan
                                                         readonly property real k: root.wobble / 100
                                                         readonly property real amp: (k > 0 && t > 0)

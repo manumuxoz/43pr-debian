@@ -56,7 +56,7 @@ Item {
     readonly property var lyricsDefaults: ({
         showTrackInfo: false, showContext: true, borderWidth: 1, clickToHide: true, pinToWorkspace: false,
         wordSync: true, wobble: 0,
-        cardWidth: 600, cardRadius: 24, textSize: 16, bottomGap: 80,
+        cardWidth: 600, cardRadius: 24, textSize: 16, bottomGap: 80, offsetMs: 0,
         bgOpacity: 0, borderOpacity: 0, dimOpacity: 35,
         bgColor: "bg", borderColor: "accent2", textColor: "text", dimColor: "textDim",
         animMs: 400
@@ -116,7 +116,7 @@ Item {
     readonly property var medContentToggles: [
         { k: "showArt", l: "ALBUM ART" }, { k: "showTitle", l: "TITLE" }, { k: "showArtist", l: "ARTIST" },
         { k: "showControls", l: "CONTROLS" }, { k: "controlsBorder", l: "CONTROLS BORDER", dep: "showControls" },
-        { k: "showQueue", l: "QUEUE (SPOTIFY AUR)" },
+        { k: "showQueue", l: "QUEUE (SPOTIFY)" },
         { k: "showBar", l: "VISUALIZER & BAR" }, { k: "showVisualizer", l: "VISUALIZER", dep: "showBar" }
     ]
     readonly property var medContentSliders: [
@@ -163,6 +163,7 @@ Item {
     readonly property var lyricsSliders: [
         { k: "cardWidth", l: "WIDTH", min: 200, max: 1400, step: 10, unit: " px" },
         { k: "textSize", l: "TEXT SIZE", min: 8, max: 48, step: 1, unit: " px" },
+        { k: "offsetMs", l: "SYNC OFFSET (+ LATER)", min: -2000, max: 2000, step: 50, unit: " ms" },
         { k: "bottomGap", l: "DISTANCE FROM BOTTOM", min: 0, max: 1000, step: 10, unit: " px" },
         { k: "cardRadius", l: "CORNER RADIUS", min: 0, max: 80, step: 2, unit: " px" },
         { k: "bgOpacity", l: "BACKGROUND", min: 0, max: 100, step: 5, unit: "%" },

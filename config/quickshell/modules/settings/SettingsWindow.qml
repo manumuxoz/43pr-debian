@@ -389,10 +389,15 @@ Scope {
 
             anchors { top: true; left: true; right: true; bottom: true }
             color: "transparent"
+            // Keep the surface mapped for the close animation, but do not leave an
+            // invisible full-screen layer surface behind after it has faded out.
+            visible: root.showing || card.opacity > 0.001
             exclusionMode: ExclusionMode.Ignore
             WlrLayershell.layer: WlrLayer.Overlay
             WlrLayershell.namespace: "settings"
-            WlrLayershell.keyboardFocus: root.showing ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+            // Exclusive while open: OnDemand only focuses the surface after a click,
+            // so opening Settings with a keybind/IPC left Esc on the window underneath.
+            WlrLayershell.keyboardFocus: root.showing ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
             // ---- Input region ----
             //
@@ -420,7 +425,7 @@ Scope {
 
             mask: Region {
                 id: inputMask
-                item: !(root.showing && win.sized) ? null
+                item: !(root.showing && win.reveal && win.sized) ? null
                     : (root.dragging || root.resizing) ? backdrop
                     : inputRect
             }
@@ -434,7 +439,12 @@ Scope {
 
             Connections {
                 target: root
-                function onShowingChanged() { win.refreshMask() }
+                function onShowingChanged() {
+                    win.refreshMask()
+                    // Re-assert keyboard focus on every open so Esc/Tab are live even when
+                    // the window was revealed without a click.
+                    if (root.showing) Qt.callLater(backdrop.forceActiveFocus)
+                }
                 function onWinWChanged()    { win.refreshMask() }
                 function onWinHChanged()    { win.refreshMask() }
                 function onDraggingChanged() { win.refreshMask() }
@@ -507,8 +517,9 @@ Scope {
                 color: "transparent"
 
                 focus: root.showing
-                // Esc only closes settings while the pointer is over the card
-                Keys.onEscapePressed: if (card.hovered) root.hide()
+                // Esc always closes the settings window, wherever the pointer is. Pages can
+                // still consume Esc first while one of their own fields/dialogs has focus.
+                Keys.onEscapePressed: root.hide()
                 Keys.onPressed: function (event) {
                     if (event.key === Qt.Key_Backtab ||
                     (event.key === Qt.Key_Tab && (event.modifiers & Qt.ShiftModifier))) {
@@ -878,7 +889,7 @@ Scope {
                                             Keys.onEscapePressed: {
                                                 if (text !== "") {
                                                     root.searchQuery = ""
-                                                } else if (card.hovered) {
+                                                } else {
                                                     focus = false
                                                     root.hide()
                                                 }

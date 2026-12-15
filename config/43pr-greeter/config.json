@@ -1,0 +1,10 @@
+{
+  "default_user": "manu",
+  "session": ["/usr/bin/start-hyprland"],
+  "env": [
+    "XDG_SESSION_TYPE=wayland",
+    "XDG_SESSION_DESKTOP=Hyprland",
+    "DESKTOP_SESSION=hyprland",
+    "XDG_CURRENT_DESKTOP=Hyprland"
+  ]
+}

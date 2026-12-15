@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # Reads Spotify's queue, or plays a track from it, through the player of its own page
 # (the client is a web app; see spotify_cdp.py).
-#   spotify-queue.py list        -> JSON {"context": ..., "current": N, "tracks": [{"uri", "title", "artists", "art"}]}
+#   spotify-queue.py list [N]    -> JSON {"context": ..., "current": N, "currentUri": "...", "tracks": [{"pos", "uri", "title", "artists", "art"}]}
+#                                   (N is the page size, 1..50, default 10)
 #   spotify-queue.py play N URI  -> plays the N-th track of that list, if it is still URI
 #   spotify-queue.py move N URI M URI2 -> moves the N-th track to where the M-th (URI2) is
 #   spotify-queue.py library     -> JSON [{"uri", "name", "kind", "art"}], Liked Songs first
@@ -70,7 +71,11 @@ TRACKS = f"""(async () => {{
     }}
     const prev = s.previousItems.filter(ok);
     const now = ok(q.current) ? [q.current] : [];
-    return {{ current: prev.length, list: [...prev, ...now, ...queued, ...q.nextUp.filter(ok)] }};
+    // With no valid current item (ad, local file, unsupported episode) the next
+    // track starts at prev.length; pointing current at the last previous item
+    // keeps QML's current+1 slicing aligned with queued[0].
+    return {{ current: now.length ? prev.length : Math.max(-1, prev.length - 1),
+              list: [...prev, ...now, ...queued, ...q.nextUp.filter(ok)] }};
 }})()"""
 
 LIST = f"""(async () => {{
@@ -80,10 +85,14 @@ LIST = f"""(async () => {{
         return url.startsWith("spotify:image:") ? "https://i.scdn.co/image/" + url.slice(14) : url;
     }};
     const all = await {TRACKS};
+    const first = Math.max(0, all.current + 1);
+    const end = Math.min(all.list.length, first + __LIMIT__);
     return {{
         context: window.__qsPlayer.getState().context?.metadata?.context_description ?? "",
         current: all.current,
-        tracks: all.list.map(t => ({{
+        currentUri: all.list[all.current]?.uri ?? "",
+        tracks: all.list.slice(first, end).map((t, i) => ({{
+            pos: first + i,
             uri: t.uri,
             title: t.name,
             artists: (t.artists ?? []).map(a => a.name).join(", "),
@@ -108,7 +117,8 @@ def main():
     try:
         page = Page()
         if sys.argv[1:2] == ["list"]:
-            json.dump(page.eval(LIST), sys.stdout, ensure_ascii=False)
+            limit = max(1, min(50, int(sys.argv[2]))) if len(sys.argv) > 2 else 10
+            json.dump(page.eval(LIST.replace("__LIMIT__", str(limit))), sys.stdout, ensure_ascii=False)
         elif sys.argv[1:2] == ["library"]:
             json.dump(page.eval(LIBRARY), sys.stdout, ensure_ascii=False)
         elif sys.argv[1:2] == ["open"] and len(sys.argv) == 3:

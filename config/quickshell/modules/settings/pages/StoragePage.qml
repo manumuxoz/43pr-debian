@@ -8,7 +8,7 @@ Item {
     id: page
     property var drives: []
     property var filesystems: []
-    property var cleanupInfo: ({yay:0, pacman:0, pacman1:0, pacmanrm:0, journal:0, trash:0, flatpak:0, cliphist:0, thumbs:0})
+    property var cleanupInfo: ({aptcache:0, autoremove:0, journal:0, trash:0, flatpak:0, cliphist:0, thumbs:0})
     property var sdaUsageData: null
     property real marginLeft: 0
     property real marginRight: 10
@@ -25,7 +25,7 @@ Item {
     property int lastExitCode: 0
     property var cleanupResults: ({})       // key -> { kind: "ok" | "none" | "fail", text: "..." }
 
-    readonly property var cleanupDefaults: ({yay:0, pacman:0, pacman1:0, pacmanrm:0, journal:0, trash:0, flatpak:0, cliphist:0, thumbs:0})
+    readonly property var cleanupDefaults: ({aptcache:0, autoremove:0, journal:0, trash:0, flatpak:0, cliphist:0, thumbs:0})
     readonly property var sizeUnits: ({
         B:1, K:1024, KB:1024, KIB:1024,
         M:1048576, MB:1048576, MIB:1048576,
@@ -135,7 +135,7 @@ Item {
         } else if (before <= 0) {
             setResult(key, "none", "ALREADY CLEAN - NOTHING TO REMOVE")
         } else if (before - after > 0) {
-            setResult(key, "ok", key === "cliphist"
+            setResult(key, "ok", (key === "cliphist" || key === "autoremove")
                 ? "REMOVED " + formatCount(before - after)
                 : "FREED " + formatBytes(before - after))
         } else {
@@ -169,18 +169,15 @@ Item {
         stderr: StdioCollector {}
     }
 
-    // PACMAN / PACMAN1 / PACMANRM report what each button WOULD free (paccache dry run),
-    // not the total cache size, so "0 B" means the button has nothing to do.
+    // APTCACHE reports the current size of /var/cache/apt/archives (what `apt-get clean`
+    // would free); AUTOREMOVE reports how many packages `apt-get autoremove` would remove.
     Process {
         id: pCleanup
         command: [
             "sh", "-c",
             "p() { printf '%s %s\\n' \"$1\" \"${2:-0}\"; }; " +
-            "pc() { paccache -d \"$@\" 2>/dev/null | grep -oE 'disk space saved: [0-9.]+ ?[KMGT]i?B' | grep -oE '[0-9.]+ ?[KMGT]i?B' | tail -1 | tr -d ' '; }; " +
-            "p YAY \"$(du -sb \"$HOME/.cache/yay\" 2>/dev/null | awk '{print $1}')\"; " +
-            "p PACMAN \"$(pc -k3)\"; " +
-            "p PACMAN1 \"$(pc -k1)\"; " +
-            "p PACMANRM \"$(pc -u -k0)\"; " +
+            "p APTCACHE \"$(du -sb /var/cache/apt/archives 2>/dev/null | awk '{print $1}')\"; " +
+            "p AUTOREMOVE \"$(LC_ALL=C apt-get -s autoremove 2>/dev/null | grep -c '^Remv ')\"; " +
             "p JOURNAL \"$(journalctl --disk-usage 2>/dev/null | grep -oE '[0-9.]+ ?[BKMGT]' | tail -1 | tr -d ' ')\"; " +
             "p TRASH \"$(du -sb \"$HOME/.local/share/Trash\" 2>/dev/null | awk '{print $1}')\"; " +
             "p FLATPAK \"$(flatpak uninstall --unused --assumeno 2>/dev/null | grep -oE '[0-9.]+ ?(kB|MB|GB|TB)' | tail -1 | tr -d ' ')\"; " +
@@ -189,7 +186,7 @@ Item {
         ]
         stdout: StdioCollector {
             onStreamFinished: {
-                var info = {yay: 0, pacman: 0, pacman1: 0, pacmanrm: 0, journal: 0, trash: 0, flatpak: 0, cliphist: 0, thumbs: 0}
+                var info = {aptcache: 0, autoremove: 0, journal: 0, trash: 0, flatpak: 0, cliphist: 0, thumbs: 0}
                 var lines = text.trim().split("\n")
                 for (var i = 0; i < lines.length; ++i) {
                     var p = lines[i].trim().split(/\s+/)
@@ -253,7 +250,7 @@ Item {
         interval: 10000; running: true; repeat: true
         onTriggered: { pDrives.running = true; pStorage.running = true }
     }
-    // Expensive stats (du, paccache dry runs, flatpak, cliphist) every 60s, never while a cleanup is running
+    // Expensive stats (du, apt simulation, flatpak, cliphist) every 60s, never while a cleanup is running
     Timer {
         interval: 60000; running: true; repeat: true
         onTriggered: if (!commandProcess.running && page.runningKey === "") pCleanup.running = true
@@ -448,24 +445,14 @@ Item {
                                     command: "rm -rf -- \"$HOME/.cache/quickshell/thumbs/\"*"
                                 },
                                 {
-                                    key: "yay", label: "YAY CACHE", action: "CLEAN", title: "CLEAR YAY CACHE?",
-                                    message: "This permanently deletes cached AUR build files and downloaded sources.\n\nCommand: rm -rf -- \"$HOME/.cache/yay/\"*",
-                                    command: "rm -rf -- \"$HOME/.cache/yay/\"*"
+                                    key: "aptcache", label: "APT CACHE", action: "CLEAN", title: "CLEAN APT CACHE?",
+                                    message: "This deletes every downloaded .deb package in /var/cache/apt/archives. They can be downloaded again if needed.\n\nCommand: pkexec /usr/bin/apt-get clean",
+                                    command: "pkexec /usr/bin/apt-get clean"
                                 },
                                 {
-                                    key: "pacman", label: "PACMAN CACHE", action: "KEEP 3", title: "CLEAN PACMAN CACHE?",
-                                    message: "This removes old cached package versions while keeping the 3 most recent versions of each package.\n\nCommand: pkexec paccache -r",
-                                    command: "pkexec paccache -r"
-                                },
-                                {
-                                    key: "pacman1", label: "PACMAN CACHE", action: "KEEP 1", title: "KEEP ONLY 1 VERSION?",
-                                    message: "This removes all cached versions of installed packages except the most recent one. You will not be able to downgrade a package from the cache.\n\nCommand: pkexec paccache -rk1",
-                                    command: "pkexec paccache -rk1"
-                                },
-                                {
-                                    key: "pacmanrm", label: "PACMAN UNINSTALLED", action: "REMOVE", title: "REMOVE UNINSTALLED PACKAGES?",
-                                    message: "This removes every cached version of packages that are no longer installed.\n\nCommand: pkexec paccache -ruk0",
-                                    command: "pkexec paccache -ruk0"
+                                    key: "autoremove", label: "APT AUTOREMOVE", action: "PURGE", title: "REMOVE ORPHANED PACKAGES?",
+                                    message: "This removes packages that were installed as dependencies and are no longer needed, including their configuration files.\n\nCommand: pkexec /usr/bin/apt-get -y autoremove --purge",
+                                    command: "pkexec /usr/bin/apt-get -y autoremove --purge"
                                 },
                                 {
                                     key: "journal", label: "JOURNAL", action: "7 DAYS", title: "VACUUM JOURNAL?",
@@ -486,15 +473,15 @@ Item {
 
                                 width: cleanupGrid.cellW
                                 label: modelData.label
-                                value: modelData.key === "cliphist" ? page.formatCount(page.cleanupInfo.cliphist) : page.formatBytes(page.cleanupInfo[modelData.key])
+                                value: (modelData.key === "cliphist" || modelData.key === "autoremove")
+                                    ? page.formatCount(page.cleanupInfo[modelData.key])
+                                    : page.formatBytes(page.cleanupInfo[modelData.key])
                                 actionText: modelData.action
                                 resultText: busy ? (commandProcess.running ? "WORKING..." : "MEASURING...") : (res ? res.text : "")
                                 resultKind: busy ? "busy" : (res ? res.kind : "")
                                 onClicked: page.confirmAction(
                                     modelData.title,
-                                    modelData.message === "CACHE_PLACEHOLDER"
-                                        ? page.formatBytes(page.cleanupInfo.yay) + " currently in ~/.cache/yay"
-                                        : modelData.message,
+                                    modelData.message,
                                     modelData.command,
                                     modelData.key
                                 )

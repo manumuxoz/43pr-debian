@@ -1346,12 +1346,15 @@ function openApp(n) {
 
             anchors { top: true; bottom: true; left: true; right: true }
             color: "transparent"
+            // Do not leave the full-screen layer surface mapped once the panel and
+            // its toasts are gone; the keep-alive only keeps the QML tree warm.
+            visible: root.wanted || panelClip.opacity > 0.001
             exclusionMode: ExclusionMode.Ignore
             WlrLayershell.layer: WlrLayer.Top
             WlrLayershell.namespace: "sidepanel"
-            // keyboard focus only while the mouse is over the panel
-            WlrLayershell.keyboardFocus: (root.panelOpen && panelClip.hovered)
-                                         ? WlrKeyboardFocus.Exclusive
+            // A non-modal panel must not take exclusive keyboard focus on hover.
+            WlrLayershell.keyboardFocus: root.panelOpen
+                                         ? WlrKeyboardFocus.OnDemand
                                          : WlrKeyboardFocus.None
 
             // Only the panel (or toast stack) receives input; clicks outside pass through.
@@ -1361,7 +1364,9 @@ function openApp(n) {
             // always follow geometry changes on its own.
             mask: Region {
                 id: inputMask
-                item: root.panelOpen ? inputRect : stack
+                item: root.panelOpen
+                    ? (life.reveal ? inputRect : null)
+                    : stack
             }
 
             function emitMaskChanged() { inputMask.changed() }

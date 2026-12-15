@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import qs.modules.osd
 import qs.components
+import qs.services
 import QtQuick
 import QtQuick.Effects
 import Quickshell
@@ -8,7 +9,6 @@ import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Hyprland
 import Quickshell.Services.Pam
-import Quickshell.Services.Mpris
 
 // Lock screen (ext-session-lock) with a settings window.
 //
@@ -504,13 +504,8 @@ Scope {
         precision: SystemClock.Seconds
     }
 
-    // same player selection as the bar's media module
-    readonly property var player: {
-        const ps = Mpris.players.values
-        return ps.find(p => p.isPlaying)
-            ?? ps.find(p => (p.trackTitle ?? "") !== "")
-            ?? ps[0] ?? null
-    }
+    // shared player selection (bar, media OSD, lyrics)
+    readonly property var player: MediaService.active
     readonly property bool playing: player !== null && player.isPlaying === true
     readonly property string nowPlaying: player
         ? ((player.trackArtist ? player.trackArtist + " - " : "") + (player.trackTitle ?? ""))

@@ -309,12 +309,14 @@ removed Debian widgets.
   charge limit and Turbo choice saved in `~/.config/quickshell/state/power.json`
   are no longer re-applied at shell start (the page still writes them when used). The legacy `SystemPage.qml` still offers
   CPU MODE, but the active shell does not read or apply that stored profile.
-- Upstream `UpdatesPage`, `StoragePage`, `InputPage` and parts of
-  `KeybindsPage` still contain
-  Arch/pacman/AUR commands (`pacman -Syu`, AUR helpers, `pacman -Sc`, OCR
-  language installation through `pkexec pacman`; cursor themes use AUR/pacman
-  in `InputPage`). They are reference UI only; on Debian those buttons can fail
-  and must not be treated as Debian package management.
+- Upstream `UpdatesPage`, `StoragePage`, `InputPage` and `KeybindsPage` were
+  migrated to Debian package management: updates use `apt-get update` +
+  `apt-get full-upgrade` and count with `apt-get -s full-upgrade`; storage
+  cleanup uses `apt-get clean` and `apt-get -y autoremove --purge`; cursor
+  themes install through `apt-get` and are removed with `dpkg -S` +
+  `apt-get purge`; OCR languages install `tesseract-ocr-<code>` through
+  `pkexec /usr/bin/apt-get` and are linked into the local tesseract data
+  directory. Flatpak remains cross-distro and is unchanged.
 - The lock is Quickshell's lock. Fingerprint uses the user-owned PAM service
   `~/.config/quickshell/pam/43pr-lock-fingerprint` through Quickshell's
   `PamContext`; `hyprlock` remains installed only as a manual recovery tool.

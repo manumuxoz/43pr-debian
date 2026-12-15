@@ -17,10 +17,8 @@ Item {
     readonly property string terminal: "kitty"
 
     // ---- Pending update counts: -2 = checking, -1 = unavailable ----
-    property int pacmanCount: -2
-    property int aurCount: -2
+    property int aptCount: -2
     property int flatpakCount: -2
-    property string aurHelper: ""          // "paru" | "yay" | ""
 
     // ---- Dotfiles repo status vs upstream ----
     // dotfilesBehind: -2 = checking, -1 = unavailable, otherwise commits upstream has that HEAD lacks.
@@ -84,16 +82,13 @@ Item {
     }
 
     // ---- Individual update scripts ----
-    readonly property string pacmanScript: "sudo pacman -Syu"
+    // `full-upgrade` keeps full-system-upgrade semantics: it may remove packages
+    // that conflict with an update. The count uses `apt-get -s` and the local lists.
+    readonly property string aptScript: "sudo apt-get update && sudo apt-get full-upgrade"
     readonly property string flatpakScript: "flatpak update -y"
 
-    function aurScript() {
-        if (aurHelper === "") return "echo 'No AUR helper (paru/yay) found.'"
-        return aurHelper + " -Sua"
-    }
     function allScript() {
-        const parts = [pacmanScript]
-        if (aurHelper !== "") parts.push(aurScript())
+        const parts = [aptScript]
         parts.push("if command -v flatpak >/dev/null 2>&1; then " + flatpakScript + "; fi")
         return parts.join("; ")
     }
@@ -173,32 +168,14 @@ Item {
         }
     }
     Process {
-        id: helperDetect
-        command: ["sh", "-c", "command -v paru >/dev/null 2>&1 && echo paru || { command -v yay >/dev/null 2>&1 && echo yay; }"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                page.aurHelper = text.trim()
-                aurCheck.running = true
-            }
-        }
-    }
-    Process {
-        id: pacmanCheck
-        command: ["sh", "-c", "if command -v checkupdates >/dev/null 2>&1; then checkupdates 2>/dev/null | wc -l; else echo -1; fi"]
+        id: aptCheck
+        // Unprivileged simulation against the cached apt lists. `apt list` is not
+        // script-stable and its header is localized, so count the simulation lines.
+        command: ["sh", "-c", "LC_ALL=C apt-get -s full-upgrade 2>/dev/null | grep -c '^Inst '"]
         stdout: StdioCollector {
             onStreamFinished: {
                 const n = parseInt(text.trim())
-                page.pacmanCount = isNaN(n) ? -1 : n
-            }
-        }
-    }
-    Process {
-        id: aurCheck
-        command: ["sh", "-c", page.aurHelper === "" ? "echo -1" : page.aurHelper + " -Qua 2>/dev/null | wc -l"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const n = parseInt(text.trim())
-                page.aurCount = isNaN(n) ? -1 : n
+                page.aptCount = isNaN(n) ? -1 : n
             }
         }
     }
@@ -233,15 +210,13 @@ Item {
         }
     }
     function refresh() {
-        pacmanCount = -2
-        aurCount = -2
+        aptCount = -2
         flatpakCount = -2
         dotfilesBehind = -2
         dotfilesAhead = 0
-        pacmanCheck.running = true
+        aptCheck.running = true
         flatpakCheck.running = true
         dotfilesCheck.running = true
-        helperDetect.running = true     // chains into aurCheck
     }
 
     Timer { id: refreshTimer; interval: 500; onTriggered: page.refresh() }
@@ -461,17 +436,9 @@ Item {
                         width: parent.width; spacing: 10
 
                         UpdateRow {
-                            label: "PACMAN"; detail: "official repos"
-                            count: page.pacmanCount
-                            onRun: page.run("Pacman update", page.pacmanScript)
-                        }
-
-                        UpdateRow {
-                            label: "AUR"
-                            detail: page.aurHelper !== "" ? "via " + page.aurHelper : "no helper found"
-                            count: page.aurCount
-                            buttonEnabled: page.aurHelper !== ""
-                            onRun: page.run("AUR update", page.aurScript())
+                            label: "APT"; detail: "Debian repos"
+                            count: page.aptCount
+                            onRun: page.run("APT update", page.aptScript)
                         }
 
                         UpdateRow {
@@ -489,7 +456,7 @@ Item {
 
                         SmallButton {
                             width: parent.width
-                            label: "UPDATE ALL (PACMAN + AUR + FLATPAK)"
+                            label: "UPDATE ALL (APT + FLATPAK)"
                             buttonEnabled: !runner.running
                             onClicked: page.run("Full system update", page.allScript())
                         }

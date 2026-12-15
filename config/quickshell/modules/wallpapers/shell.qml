@@ -15,6 +15,12 @@ PanelWindow {
     readonly property real uiW: Screen.width / 1920
     readonly property real screenW: Screen.width
     readonly property real refHeight: 500
+    // Same outer gaps as tiled windows (general:gaps_out in ~/.config/hypr/look.lua),
+    // so the carousel stops at the screen margins instead of bleeding into the edges.
+    readonly property real screenMarginTop: 3
+    readonly property real screenMarginRight: 8
+    readonly property real screenMarginBottom: 8
+    readonly property real screenMarginLeft: 8
     // ---- Settings spec ----------------------------------------------------
     // One entry per slider in the menu. To add an option:
     //   1. add it here, 2. add a matching `property real <key>` below,
@@ -38,7 +44,6 @@ PanelWindow {
         tiltDepth:          { min: 1,    max: 8,    def: 3,    step: 0.5,  dec: 1, mult: 1,   unit: "×" },
         tiltCurve:          { min: 1,    max: 3,    def: 1.25, step: 0.25, dec: 2, mult: 1,   unit: "" },
         animDuration:       { min: 100,  max: 2000, def: 1000, step: 50,   dec: 0, mult: 1,   unit: " ms" },
-        transitionDuration: { min: 0.2,  max: 3,    def: 1,    step: 0.1,  dec: 1, mult: 1,   unit: " s" },
         activeOpacity:      { min: 0.1,  max: 1,    def: 1.0,  step: 0.05, dec: 0, mult: 100, unit: "%" },
         inactiveOpacity:    { min: 0,    max: 1,    def: 0.8,  step: 0.05, dec: 0, mult: 100, unit: "%" }
     })
@@ -46,11 +51,6 @@ PanelWindow {
 
     readonly property var boolDefaults: ({ shadowEnabled: true })
     readonly property var boolKeys: Object.keys(boolDefaults)
-
-    // Wallpaper change transition (passed to commands.sh -> awww)
-    readonly property var transitions: ["none", "simple", "fade", "left", "right", "top", "bottom", "wipe", "wave", "grow", "center", "any", "outer", "random"]
-    readonly property string transitionDefault: "outer"
-    property string transition: transitionDefault
 
     readonly property var resizeModes: ["fill", "fit", "stretch", "center"]
     readonly property string resizeDefault: "fill"
@@ -124,7 +124,6 @@ PanelWindow {
     property real activeOpacity: numSpec.activeOpacity.def       // selected tile
     property real inactiveOpacity: numSpec.inactiveOpacity.def   // all other tiles
     property real animDuration: numSpec.animDuration.def
-    property real transitionDuration: numSpec.transitionDuration.def   // seconds, awww transition length
     property bool shadowEnabled: boolDefaults.shadowEnabled
 
     // Not in the menu (yet)
@@ -258,7 +257,6 @@ PanelWindow {
     readonly property bool modified:
         numKeys.some(k => Math.abs(main[k] - defOf(k)) > 1e-6)
         || boolKeys.some(k => main[k] !== boolDefaults[k])
-        || transition !== transitionDefault
         || resize !== resizeDefault
         || layoutMode !== layoutDefault
         || lanes !== lanesDefault
@@ -286,7 +284,6 @@ PanelWindow {
     function resetAll() {
         numKeys.forEach(k => main[k] = defOf(k))
         boolKeys.forEach(k => main[k] = boolDefaults[k])
-        transition = transitionDefault
         resize = resizeDefault
         layoutMode = layoutDefault
         lanes = lanesDefault
@@ -300,7 +297,6 @@ PanelWindow {
         var s = {}
         numKeys.forEach(k => { if (Math.abs(main[k] - defOf(k)) > 1e-6) s[k] = main[k] })
         boolKeys.forEach(k => { if (main[k] !== boolDefaults[k]) s[k] = main[k] })
-        if (transition !== transitionDefault) s.transition = transition
         if (resize !== resizeDefault) s.resize = resize
         if (layoutMode !== layoutDefault) s.layoutMode = layoutMode
         if (lanes !== lanesDefault) s.lanes = lanes
@@ -320,8 +316,6 @@ PanelWindow {
                 var s = JSON.parse(stateFile.text())
                 main.numKeys.forEach(k => { if (typeof s[k] === "number") main[k] = main.snap(k, s[k]) })
                 main.boolKeys.forEach(k => { if (typeof s[k] === "boolean") main[k] = s[k] })
-                if (typeof s.transition === "string" && main.transitions.indexOf(s.transition) >= 0)
-                    main.transition = s.transition
                 if (typeof s.resize === "string" && main.resizeModes.indexOf(s.resize) >= 0)
                     main.resize = s.resize
                 if (main.layoutModes.indexOf(s.layoutMode) >= 0)
@@ -618,22 +612,35 @@ PanelWindow {
             }
         }
     }
+    // Clips the carousel to the screen margins (general:gaps_out). The ListView keeps
+    // full-screen-centered geometry with overscan on every side, so tiles stay centered
+    // on the screen and edge effects are not cut early; the viewport hides the overflow
+    // outside the margins, including the looping tiles and edge pull-in.
+    Item {
+        id: carouselViewport
+        anchors.fill: parent
+        anchors.topMargin: main.screenMarginTop
+        anchors.rightMargin: main.screenMarginRight
+        anchors.bottomMargin: main.screenMarginBottom
+        anchors.leftMargin: main.screenMarginLeft
+        clip: true
+        z: 1
+
     ListView {
         id: list
 
         // The list is wider than the screen ("overscan") so edge tiles that are pulled
         // toward the center are not hidden while their slot is still off-screen.
-        // The window clips whatever is really off-screen. Symmetric => same center.
+        // Symmetric overscan keeps the strip centered on the screen.
         readonly property real overscan: Math.abs(main.edgeSpacing) * main.axisU + tileLen
         width: main.vertical ? tileCross : main.axisLen + 2 * overscan
         height: main.vertical ? main.axisLen + 2 * overscan : tileCross
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.verticalCenter: parent.verticalCenter
-        z: 1
+        x: main.vertical ? (carouselViewport.width - width) / 2 : -overscan - main.screenMarginLeft
+        y: main.vertical ? -overscan - main.screenMarginTop : (carouselViewport.height - height) / 2
         focus: true
         orientation: main.vertical ? ListView.Vertical : ListView.Horizontal
         spacing: main.baseSpacing * main.axisU
-        clip: false
+        clip: true
         cacheBuffer: tileLen
         boundsBehavior: Flickable.StopAtBounds
 
@@ -773,7 +780,7 @@ PanelWindow {
             if (n <= 0) return
             Quickshell.execDetached(["bash", Quickshell.shellPath("commands.sh"),
                 folderModel.get(mod(selectedIndex * main.lanes + selectedLane, n), "filePath"),
-                main.transition, String(main.transitionDuration), "", main.resize])
+                "none", "0", "", main.resize])
             Qt.quit()
         }
 
@@ -1084,6 +1091,7 @@ PanelWindow {
             event.accepted = true
         }
     }
+    }
     Rectangle {
         id: panel
         readonly property real u: main.menuUi
@@ -1278,13 +1286,6 @@ PanelWindow {
                     SliderRow { key: "animDuration"; label: "Scroll animation" }
 
                     SectionHeader { text: "Wallpaper change" }
-                    ChoiceRow {
-                        label: "Transition"
-                        options: main.transitions
-                        current: main.transition
-                        onPicked: v => { main.transition = v; main.saveState() }
-                    }
-                    SliderRow { key: "transitionDuration"; label: "Transition duration" }
                     ChoiceRow {
                         label: "Fit mode"
                         options: main.resizeModes

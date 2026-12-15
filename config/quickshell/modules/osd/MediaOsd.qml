@@ -1,5 +1,6 @@
 import qs.modules.osd
 import qs.components
+import qs.services
 import Quickshell
 import Quickshell.Services.Pipewire
 import Quickshell.Wayland
@@ -259,7 +260,7 @@ Scope {
     }
 
     property string title: ""; property string artist: ""; property string status: "Stopped"
-    property string artUrl: ""; property string player: ""
+    property string artUrl: ""; property string trackUri: ""; property string player: ""
     property real position: 0; property real length: 0
 
     // ---- seeking -----------------------------------------------------------
@@ -294,15 +295,27 @@ Scope {
 
     function applyPlayer(p, withTiming) {
         player = p.player; status = p.status; title = p.title; artist = p.artist; artUrl = p.art
-        if (withTiming) { position = p.position; length = p.length }
+        trackUri = p.url
+        if (withTiming) {
+            position = p.position
+            length = p.length
+        }
     }
 
     function clearPlayer() {
-        status = "Stopped"; title = ""; artist = ""; artUrl = ""; player = ""; position = 0; length = 0
+        status = "Stopped"; title = ""; artist = ""; artUrl = ""; trackUri = ""; player = ""
+        position = 0; length = 0
     }
 
     function pickPlayer(text) {
         var pool = text.trim().split("\n").map(parsePlayer).filter(p => p && (!musicOnly || p.music))
+        // Prefer the player chosen by the shared service. Falling back to the first
+        // playing row keeps the OSD useful while Mpris is still starting up.
+        const shared = MediaService.activeName
+        if (shared !== "") {
+            const match = pool.find(p => p.player.split(".")[0].toLowerCase() === shared)
+            if (match) return match
+        }
         return pool.find(p => p.status === "Playing") ?? pool[0] ?? null
     }
 
@@ -608,7 +621,12 @@ Scope {
     property string queueNote: ""
     property string queueSource: ""
     property int queueRows: numSpec.queueRows.def
-    onQueueRowsChanged: if (queueOpen) queueRefresh.restart()
+    onQueueRowsChanged: if (queueOpen) fetchQueue()
+    onPlayerChanged: {
+        queue = []
+        queueSource = ""
+        if (queueOpen) fetchQueue()
+    }
     property int dragFrom: -1
     property int dragTo: -1
     readonly property string queueScript: Quickshell.env("HOME") + "/.config/quickshell/scripts/spotify-queue.py"
@@ -619,12 +637,25 @@ Scope {
         hideTimer.restart()
     }
 
+    // MPRIS exposes Spotify tracks as https://open.spotify.com/track/<id> while the
+    // CDP queue uses spotify:track:<id>. Normalize both so the freshness check does
+    // not reject every queue payload as "Track changed".
+    function trackKey(u) {
+        u = String(u || "")
+        if (u === "") return ""
+        var m = u.match(/^spotify:(track|episode|local):(.+)$/)
+        if (m) return "spotify:" + m[1] + ":" + m[2]
+        m = u.match(/open\.spotify\.com\/(?:intl-[a-z-]+\/)?(track|episode)\/([A-Za-z0-9]+)/i)
+        if (m) return "spotify:" + m[1] + ":" + m[2]
+        return u
+    }
+
     function fetchQueue() {
-        if (queueProc.running) { queueRefresh.restart(); return }
-        var name = player.split(".")[0].toLowerCase()
+        if (queueProc.running) return
+        var name = (MediaService.activeName || player.split(".")[0]).toLowerCase()
         if (name === "spotify") {
             queueSource = "spotify"
-            queueProc.command = ["python3", queueScript, "list"]
+            queueProc.command = ["python3", queueScript, "list", String(queueRows)]
         } else if (name === "mpd" || name === "mopidy") {
             queueSource = "mpd"
             queueProc.command = ["sh", "-c", "p=$(mpc current -f %position%); " +
@@ -635,6 +666,7 @@ Scope {
             return
         }
         if (queue.length === 0) queueNote = "Loading…"
+        queueProc.errorText = ""
         queueProc.running = true
     }
 
@@ -644,10 +676,22 @@ Scope {
         try {
             if (queueSource === "spotify") {
                 var d = JSON.parse(text)
-                var first = (d.current ?? -1) + 1
-                list = d.tracks.slice(first, first + queueRows).map((t, i) => ({
-                    pos: first + i, uri: t.uri, title: t.title, artist: t.artists, art: t.art
-                }))
+                // Late answer from the previous track: never replace the current queue.
+                if (d.currentUri && trackUri && trackKey(d.currentUri) !== trackKey(trackUri)) {
+                    queueNote = "Track changed, refreshing…"
+                    return
+                }
+                // New payloads carry absolute positions and only the visible window.
+                if (d.tracks.length > 0 && d.tracks[0].pos !== undefined) {
+                    list = d.tracks.slice(0, queueRows).map(t => ({
+                        pos: t.pos, uri: t.uri, title: t.title, artist: t.artists, art: t.art
+                    }))
+                } else {
+                    var first = (d.current ?? -1) + 1
+                    list = d.tracks.slice(first, first + queueRows).map((t, i) => ({
+                        pos: first + i, uri: t.uri, title: t.title, artist: t.artists, art: t.art
+                    }))
+                }
             } else {
                 list = text.split("\n").filter(l => l !== "").map(l => {
                     var f = l.split("\t")
@@ -688,7 +732,19 @@ Scope {
 
     Process {
         id: queueProc
+        property string errorText: ""
         stdout: StdioCollector { onStreamFinished: root.parseQueue(this.text) }
+        stderr: StdioCollector { onStreamFinished: queueProc.errorText = this.text.trim() }
+        onExited: exitCode => {
+            if (exitCode !== 0) {
+                queue = []
+                queueNote = queueProc.errorText !== ""
+                    ? "Couldn't read queue: " + queueProc.errorText.split("\n")[0]
+                    : "Couldn't read queue"
+            } else if (errorText !== "") {
+                console.warn("queue:", errorText)
+            }
+        }
     }
 
     Process {
@@ -696,11 +752,15 @@ Scope {
         stderr: StdioCollector {
             onStreamFinished: if (this.text !== "") console.warn("queue:", this.text)
         }
-        onExited: queueRefresh.restart()
+        onExited: (exitCode, exitStatus) => {
+            if (exitCode !== 0) queueNote = "Couldn't change the queue"
+            if (root.queueOpen) root.fetchQueue()
+        }
     }
 
-    Timer { id: queueRefresh; interval: 1000; onTriggered: if (root.queueOpen) root.fetchQueue() }
-    onTitleChanged: if (queueOpen) queueRefresh.restart()
+    Timer { id: queueRefresh; interval: 1500; repeat: true; running: root.queueOpen; onTriggered: root.fetchQueue() }
+    onTitleChanged: if (queueOpen) fetchQueue()
+    onArtistChanged: if (queueOpen) fetchQueue()
     onShowQueueChanged: if (!showQueue) queueOpen = false
     
     // ---- background processes ---------------------------------------------
@@ -725,18 +785,37 @@ Scope {
             onRead: data => {
                 var p = root.parsePlayer(data.trim())
                 if (!p || (root.musicOnly && !p.music)) return
+                // `--follow` emits the most recently updated player. Applying every
+                // line let a paused browser overwrite a playing Spotify once per
+                // second; only accept the player selected by MediaService.
+                const active = MediaService.activeName
+                if (active !== "" && p.player.split(".")[0].toLowerCase() !== active) return
 
                 var trackChanged = p.title !== root.title || p.artist !== root.artist
-                root.applyPlayer(p, false)
+                // The follow line also carries position/length, so keep the progress
+                // bar in step instead of waiting for the next one-second poll.
+                root.applyPlayer(p, true)
 
                 if (root.ready && root.trackChangeOsd && trackChanged && p.title !== "" && p.status === "Playing")
                     root.triggerMediaOsd()
-                if (root.ready) root.updateMedia()
+                if (root.ready && !mediaProcess.running) root.updateMedia()
             }
         }
     }
 
     Timer { interval: 1000; repeat: true; running: root.mediaVisible; onTriggered: root.updateMedia() }
+
+    Connections {
+        target: MediaService
+        function onActiveNameChanged() {
+            // The authoritative player changed (Spotify paused, a video started...).
+            // Drop the old queue/source and re-read immediately.
+            root.queue = []
+            root.queueSource = ""
+            root.updateMedia()
+            if (root.queueOpen) root.fetchQueue()
+        }
+    }
 
     Timer {
         interval: 250

@@ -1,18 +1,10 @@
 #!/usr/bin/env bash
-# Usage: commands.sh <wallpaper-file> [transition] [duration-seconds]
-# transition: fade, wipe, grow, outer, wave, center, any, random (default: outer)
-# Both optional arguments are passed in by the wallpaper picker's settings menu.
+# Usage: commands.sh <wallpaper-file> [ignored] [ignored] [notheme] [resize]
+# Wallpaper changes are intentionally instant: awww is always called with `-t none`.
+# The old transition/duration arguments are still accepted so existing callers keep working.
 
 img="$1"
-transition="${2:-outer}"
-duration="${3:-1}"
 resize="${5:-fill}"
-
-case "$transition" in
-    none|simple|fade|left|right|top|bottom|wipe|wave|grow|center|any|outer|random) ;;
-    *) transition=outer ;;
-esac
-[[ "$duration" =~ ^[0-9]+([.][0-9]+)?$ ]] || duration=1
 
 # picker label -> awww --resize value (and mpv scaling for live wallpapers)
 case "$resize" in
@@ -32,7 +24,7 @@ theme_img="$img"
 
 case "${img,,}" in
     *.mp4|*.mkv|*.webm|*.mov)
-        # grab the first frame (used for the awww transition and for theme.py)
+        # grab the first frame (used for theme.py)
         mkdir -p "$frames"
         theme_img="$frames/$(basename "$(dirname "$img")")-$(basename "${img%.*}").png"
         if [[ ! -f "$theme_img" ]]; then
@@ -40,13 +32,12 @@ case "${img,,}" in
                 2>>"$HOME/.cache/43pr/theme.log" || theme_img=""
         fi
 
-        # mpvpaper can't do transitions, so stop the old one, let awww animate
-        # to the video's first frame, then start mpvpaper on top once it's done.
+        # stop the old live wallpaper, show the video's first frame, then start
+        # mpvpaper on top of it.
         # On Debian mpvpaper is optional: without it, keep the extracted still.
         pkill -CONT -x mpvpaper 2>/dev/null || true; pkill -x mpvpaper 2>/dev/null || true
         if [[ -n "$theme_img" ]]; then
-            awww img "$theme_img" --resize "$awww_resize" -t "$transition" --transition-duration "$duration"
-            sleep "$duration"
+            awww img "$theme_img" --resize "$awww_resize" -t none
         fi
         if command -v mpvpaper >/dev/null 2>&1; then
             setsid -f mpvpaper -o "no-audio loop hwdec=auto $mpv_scale" '*' "$img" \
@@ -62,7 +53,7 @@ case "${img,,}" in
         rm -f "$HOME/.cache/43pr/last-live"
 
         # awww handles GIFs natively and keeps them animated
-        awww img "$img" --resize "$awww_resize" -t "$transition" --transition-duration "$duration"
+        awww img "$img" --resize "$awww_resize" -t none
 
         # theme.py wants a still image, so use the first frame for animated formats
         case "${img,,}" in

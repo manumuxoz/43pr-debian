@@ -37,14 +37,11 @@ Item {
     ]
     readonly property var cursorThemeIds: cursorThemes.map(c => c.id)
 
-    // Popular cursor themes installable from the Arch repos / AUR.
+    // Cursor themes available from the Debian 13 repositories. Other themes can still
+    // be imported below; only packages that actually exist in trixie belong here.
     // theme = folder name the package installs (used to show "installed").
     readonly property var cursorCatalog: [
-        { label: "VIMIX", pkg: "vimix-cursors", theme: "Vimix-cursors" },
-        { label: "PHINGER", pkg: "phinger-cursors", theme: "phinger-cursors-light" },
-        { label: "CAPITAINE", pkg: "capitaine-cursors", theme: "capitaine-cursors" },
-        { label: "BIBATA", pkg: "bibata-cursor-theme", theme: "Bibata-Modern-Classic" },
-        { label: "CATPPUCCIN", pkg: "catppuccin-cursors-mocha", theme: "catppuccin-mocha-dark-cursors" }
+        { label: "BIBATA", pkg: "bibata-cursor-theme", theme: "Bibata-Modern-Classic" }
     ]
 
     // Terminal used to run the installer (needs to accept "-e"): kitty, alacritty, foot...
@@ -517,7 +514,7 @@ Item {
               && !/-fixed$/.test(n) && n !== "Cross-cursors" && cursorThemeIds.indexOf(n) < 0).sort()
         : []
 
-    // Runs paru/yay (or pacman) in a terminal so you can enter your password.
+    // Runs apt-get in a terminal so you can enter your password.
     Process {
         id: pPkgInstall
         onExited: exitCode => page.refreshInstalled()
@@ -526,18 +523,14 @@ Item {
     function installCursorPackage(pkg) {
         if (pPkgInstall.running) return
         const script =
-            "h=$(command -v paru || command -v yay); "
-            + "case \"$h\" in "
-            + "*paru) \"$h\" -S --needed --skipreview \"$1\";; "
-            + "*yay) \"$h\" -S --needed --answerclean None --answerdiff None --answeredit None --answerupgrade None \"$1\";; "
-            + "*) sudo pacman -S --needed \"$1\";; esac; "
+            "sudo /usr/bin/apt-get install -y \"$1\"; "
             + "echo; echo 'Press Enter to close'; read _"
         pPkgInstall.command = [installTerminal, "-e", "sh", "-c", script, "sh", pkg]
         pPkgInstall.running = true
     }
 
     // Removes a cursor theme. User-level themes are deleted directly; themes owned by a
-    // package (in /usr/share/icons) are removed with pacman in a terminal.
+    // package (in /usr/share/icons) are removed with apt-get in a terminal.
     Process {
         id: pRemove
         property string theme: ""
@@ -569,9 +562,9 @@ Item {
             + "if [ -d \"$d/$t/cursors\" ]; then rm -rf \"$d/$t\" \"$d/$t-fixed\"; found=1; fi; done; "
             + "rm -f \"$prev/$t.png\"; "
             + "if [ \"$found\" = 1 ]; then exit 0; fi; "
-            + "pkg=$(pacman -Qqo \"/usr/share/icons/$t\" 2>/dev/null); "
+            + "pkg=$(dpkg -S \"/usr/share/icons/$t\" 2>/dev/null | head -1 | cut -d: -f1 | cut -d, -f1); "
             + "if [ -z \"$pkg\" ]; then echo \"no package owns $t\" >&2; exit 1; fi; "
-            + "exec \"$term\" -e sh -c 'sudo pacman -Rns \"$1\"; echo; echo \"Press Enter to close\"; read _' sh \"$pkg\""
+            + "exec \"$term\" -e sh -c 'sudo /usr/bin/apt-get purge -y \"$1\"; echo; echo \"Press Enter to close\"; read _' sh \"$pkg\""
         pRemove.theme = theme
         pRemove.command = ["sh", "-c", script, "sh", theme, installTerminal, previewDir]
         pRemove.running = true
@@ -842,8 +835,7 @@ Item {
 
     function validLayoutPair(layout, variant) {
         // `hyprctl devices -j` reports an empty xkb variant as "[[EMPTY]]".
-        const v = (variant === "[[EMPTY]]" || variant === "<none>" || variant === "none")
-                ? "" : (variant || "")
+        const v = normalizeVariant(variant)
         return validPairs[layout + "|" + v] === true
     }
 
@@ -877,15 +869,23 @@ Item {
         return layoutEntries.filter(e => e.search.indexOf(q) !== -1)
     }
 
+    function normalizeVariant(variant) {
+        // `hyprctl devices -j` reports an empty xkb variant as "[[EMPTY]]";
+        // older Hyprland builds use "<none>" / "none".
+        const v = String(variant || "").trim()
+        return (v === "[[EMPTY]]" || v === "<none>" || v === "none") ? "" : v
+    }
+
     function parseKbLayouts(layoutStr, variantStr) {
         const ls = String(layoutStr || "").split(",").map(s => s.trim()).filter(s => s.length > 0)
         const vs = String(variantStr || "").split(",")
         if (ls.length === 0) return [{ layout: "us", variant: "" }]
-        return ls.map((l, i) => ({ layout: l, variant: (vs[i] || "").trim() }))
+        return ls.map((l, i) => ({ layout: l, variant: normalizeVariant(vs[i]) }))
     }
 
     function kbLabel(item) {
-        return item.layout.toUpperCase() + (item.variant ? " (" + item.variant + ")" : "")
+        const v = normalizeVariant(item.variant)
+        return item.layout.toUpperCase() + (v ? " (" + v + ")" : "")
     }
 
     function setKbLayouts(list) {
@@ -1728,7 +1728,7 @@ Item {
                     Fold {
                     key: "cursorThemes"
 
-                    GroupLabel { text: "INSTALL (ARCH / AUR)" }
+                    GroupLabel { text: "INSTALL (APT)" }
 
                     Cols {
                         Repeater {
@@ -1749,7 +1749,7 @@ Item {
                     }
 
                     Note {
-                        text: "Opens a terminal (" + page.installTerminal + ") running paru, yay or pacman so you can enter your password."
+                        text: "Opens a terminal (" + page.installTerminal + ") running apt-get so you can enter your password."
                     }
 
                     ThemeChoice {
