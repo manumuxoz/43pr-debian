@@ -4,6 +4,10 @@ The upstream [43PR dotfiles](https://github.com/43PR/dotfiles) target Arch-based
 distributions. This document lists everything that had to change to make the
 rice work on Debian 13 with Hyprland 0.55 from `trixie-backports`.
 
+Since 2026-12-15 the default greetd greeter is the Quickshell lock wrapper
+described in §23. `hyprlogin` remains installed as the fallback and manual
+recovery greeter.
+
 ## 1. Packages come from trixie-backports
 
 Hyprland, hyprlock, hypridle, hyprpaper, hyprsunset, hyprpicker,
@@ -103,13 +107,17 @@ details in [`waybar-hyprland-lua-shim.md`](waybar-hyprland-lua-shim.md).
 
 Debian's `getty@tty7` uses the same VT that greetd wants, so
 `/etc/greetd/config.toml` sets `vt = 7` explicitly and the note is kept next to
-it. See [`hyprlogin.md`](hyprlogin.md) for the full greeter setup.
+it. Since 2026-12-15 the default session command is
+`/etc/43pr-greeter/start-greeter.sh`, the Quickshell greeter described in
+§23; install it manually with `sudo config/43pr-greeter/install.sh`.
+[`hyprlogin.md`](hyprlogin.md) still covers the classic `hyprlogin` fallback.
 
 ## 12. hyprlogin build on trixie
 
 `hyprlogin` (greetd greeter forked from hyprlock) has no Debian package. Build
 dependencies and the local unlock-race patch are documented in
-[`hyprlogin.md`](hyprlogin.md).
+[`hyprlogin.md`](hyprlogin.md). It remains installed as the fallback and
+manual recovery greeter behind the Quickshell default (§24).
 
 ## 13. wf-recorder is not packaged in Debian
 
@@ -288,7 +296,8 @@ the repo, not in ad-hoc scripts:
 
 Since 2026-12-14 the active desktop is the upstream Quickshell shell. This
 section is the canonical status note for the shell, the Settings panel and the
-removed Debian widgets.
+removed Debian widgets. Since 2026-12-15 its lock also backs the default
+greetd greeter (§23).
 
 - `config/quickshell/shell.qml` mounts the upstream bar, launcher, side panel,
   settings, OSDs, todo, lock, color picker and display guard.
@@ -320,8 +329,143 @@ removed Debian widgets.
 - The lock is Quickshell's lock. Fingerprint uses the user-owned PAM service
   `~/.config/quickshell/pam/43pr-lock-fingerprint` through Quickshell's
   `PamContext`; `hyprlock` remains installed only as a manual recovery tool.
+  The greetd greeter runs the same `Lock.qml` in `greeterMode` (§23).
 - Dependencies added for the new shell: real `awww`, `mpvpaper` and
   `gpu-screen-recorder` built and installed under `~/.local`, plus local
   `tesseract` and `pactl` wrappers in `~/.local/bin` (Debian alternatives are
   listed in `packages.txt`). The Debian `awww` wrapper falls back to
   `awww-swaybg`/swaybg when the real binary is absent.
+
+## 23. Quickshell greeter reuses the lock screen
+
+Since 2026-12-15 the default greetd session is the Quickshell greeter in
+`config/43pr-greeter/`. greetd runs `/etc/43pr-greeter/start-greeter.sh` as
+`_greetd`; it starts `start-hyprland` with
+`HYPRLAND_CONFIG=/etc/43pr-greeter/hyprland-greeter.lua`, which runs
+`/etc/43pr-greeter/start.sh` and then
+`qs -p /etc/43pr-greeter/shell.qml`. `shell.qml` is a thin wrapper that
+imports `qs.modules.lock` and instantiates `Lock { greeterMode: true }`, so
+the greeter is pixel-identical to the lock opened with `SUPER+SHIFT+Tab`
+(§22): clock, wallpaper, profile picture, password dots and fingerprint
+status. `Lock.qml` switches authentication to `greetd-ipc.py` in greeter
+mode.
+
+Root installation is manual and separate from `install.sh`:
+
+```sh
+sudo config/43pr-greeter/install.sh
+```
+
+The installer backs up `/etc/greetd/config.toml` to
+`config.toml.43pr-backup-<timestamp>` and points its default session command
+at `/etc/43pr-greeter/start-greeter.sh`. It does not restart greetd (that
+would end the running session): reboot, or switch to a TTY and run
+`sudo systemctl restart greetd`. Because `_greetd` cannot read the login
+user's home, it copies `modules/`, `components/` and `services/` next to
+`shell.qml`, installs the profile pictures under `/var/lib/43pr-greeter/imgs`
+and puts `lock-state.json`, `bar-state.json`, `hub.json`,
+`quickshell-theme.json`, `weather-panel.json` and `TablerIconsBar.ttf` in
+`_greetd`'s own directories. Re-run the installer after updating the shell
+modules.
+
+`hyprland-greeter.lua` configures eDP-1 at 1.75 (preferred 2880x1800,
+logical 1646x1029) and HDMI-A-1 at 1.0 (preferred 1920x1080) at the
+session's logical positions (`0x0` and `1646x0`), with
+`gaps_out = 3 8 8 8`, `kb_layout = es` and no Hyprland logo or splash. That
+keeps LockView's UI factor, DPR and background margins identical to the
+normal lock on each output.
+
+## 24. greetd IPC bridge and `hyprlogin` fallback
+
+`config/43pr-greeter/greetd-ipc.py` bridges `Lock.qml` in greeter mode to
+greetd's `$GREETD_SOCK`. It speaks greetd's length-prefixed JSON protocol,
+answers PAM `info` messages with `response: null` (needed by `pam_fprintd`),
+forwards `secret`/`visible` prompts to the lock UI and sends `start_session`
+for `/usr/bin/start-hyprland` with the `XDG_SESSION_*` environment from
+`config/43pr-greeter/config.json`.
+
+`hyprlogin` remains installed as the fallback and manual recovery greeter
+(§11, §12). `start.sh` execs it when Quickshell cannot start. On an
+authentication failure or bridge death, the lock shows a small
+"Login clásico" link at the bottom; it is hidden during normal login.
+Clicking it sends `fallback` to `greetd-ipc.py` (or stops `qs` directly if
+the bridge is gone); the helper SIGTERMs `qs` (Quickshell 0.3.2 ignores
+`Qt.exit`/`Qt.quit`), and `start.sh` execs `hyprlogin` in the same greeter
+compositor.
+
+## 25. Wallpapers and lock backgrounds inside `gaps_out`
+
+Hyprland's `general:gaps_out` (3/8/8/8 in `look.lua`) separates tiled
+windows with black margins, so wallpapers and lock backgrounds now leave
+the same margins.
+
+- **`wallpaper-fit.py`.** `config/43pr/bin/wallpaper-fit.py` builds a black
+  canvas of each output's logical size, stretches the source image into the
+  `gaps_out` inner rectangle and applies the result per output with
+  `awww img --resize stretch -t none`. The source is deliberately distorted
+  rather than cropped so the whole image stays visible inside the margins.
+  Gaps are read with `hyprctl getoption general:gaps_out -j` (all 1-4 CSS
+  value forms) and default to 3/8/8/8.
+- **Wiring.** The `SUPER+W` picker (`modules/wallpapers/commands.sh`), the
+  legacy hyprquickpaper picker, `random-wallpaper.sh` (`SUPER+ALT+W`) and
+  `wallpaper-restore.sh` use the helper. GIFs bypass it and stay full-bleed;
+  if composition fails the callers fall back to plain `awww`.
+- **Cache and performance.** Fitted canvases live in
+  `~/.cache/43pr/wallpaper-fitted/` (256 MB cap with opportunistic pruning)
+  and are keyed by source path/mtime/size, output and gaps. The helper uses
+  JPEG draft decoding, RGB composition with `reducing_gap=2.0` and a 5 s
+  timeout per `awww` call.
+- **Lock and greeter.** They keep using the original wallpaper rather than
+  the fitted canvas. `Lock.qml` paints a black base and, when the background
+  is the wallpaper (not a screenshot), insets it by the live
+  `general:gaps_out` (1-4 value CSS forms) and stretches it to the inner
+  rectangle with `Image.Stretch` and `clip`. Screenshot mode uses the full
+  surface and is not inset twice. This matches the desktop wallpaper's black
+  margins.
+
+## 26. Shell, lock, notification and carousel refinements
+
+Recent shell and lock fixes (commits 2dd13a1, 8e397f7 and 466dfe3) changed
+these behaviours:
+
+- **Notification bell.** The bar notification icon is a dedicated Tabler
+  bell (`U+EA35` in `TablerIconsBar.ttf`) with a 9 px badge at (+6, -6)
+  instead of the MDI bell and oversized offset badge, keeping it optically
+  centred and proportional to the other icons.
+- **Wallpaper carousel.** The picker ignores the first hover event (a 2 px
+  anchor), so the centred tile stays selected on open even when the pointer
+  is already resting over another tile. Arrows + Enter and clicking still
+  select and apply wallpapers.
+- **Pinned desktop cards.** The media and lyrics desktop cards never unfloat
+  with `SUPER+SPACE`; their own pin button owns pin/unpin. Ordinary windows
+  are centred at 70% of the monitor only on a tiled -> floating transition,
+  not when unfloating. The target size and position are computed in layout
+  units from the monitor's logical size (`monitor.width / monitor.scale`):
+  Hyprland reports monitor dimensions in physical pixels but window geometry
+  uses logical units, so on a fractional-scale output the old math produced a
+  70% box larger than the screen. On eDP-1 (2880×1800 at 1.75, logical
+  1646×1029) a tiled window now floats at 1152×720 in (247,154); on a
+  1.0-scale output the values are unchanged.
+- **Lock and greeter efficiency.** MPRIS is deferred behind a `Loader` and
+  disabled in greeter mode; weather is read from the sidepanel's
+  `weather-panel.json` cache instead of being fetched when the lock opens;
+  the `getent` user probe is skipped in greeter mode; the background image
+  is decoded at surface size; and the lock's keyboard-layout query runs on
+  `CapsLock` (and Hyprland's `activelayout` event), not on every key.
+
+## 27. Performance and packaging follow-ups
+
+- **Polling and timers.** The bar's `nmcli` connection poll moved from 10 s
+  to 30 s, Wi-Fi radio state is refreshed every 5 minutes, the bar
+  input-mask re-assert timer went from 500 ms to 2 s, and the dead
+  `wttr.in` request was removed.
+- **Papirus icons.** `theme.py` recolours the full default-blue alias
+  closure (`folder-blue*`, `user-blue*` and same-directory aliases such as
+  `folder-videos`, `user-desktop`, `user-home`, `folder-downloads`) and
+  weights the reference body blue correctly so the dark tab does not wash
+  the icons out. It scans the Papirus tree once per generation and
+  alternates the generated theme names `43pr-icons-a` and `43pr-icons-b`
+  so GTK reloads the icons.
+- **Settings packaging.** The upstream Settings pages use `apt-get`,
+  `dpkg` and `pkexec` for updates, storage cleanup, cursor themes and OCR
+  languages instead of pacman/AUR, as described in §22.

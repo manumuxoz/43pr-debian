@@ -107,6 +107,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   archive backend for `thunar-archive-plugin`, so a fresh install offers
   "Comprimir...", "Extract Here" and "Extract To..." in Thunar's context menu.
   Ark and the KDE dependency stack are no longer needed.
+- The active desktop is now the **upstream Quickshell 0.3 shell**
+  (`config/quickshell/shell.qml`): bar, launcher, side panel, Settings, OSDs,
+  todo list, lock, colour picker and display guard. Waybar, wofi and the legacy
+  QML shell remain only as the emergency fallback
+  (`~/.local/bin/gui-switch.sh legacy`); hyprlock is kept for manual recovery.
+- Quickshell **greetd greeter** (`config/43pr-greeter/`): `shell.qml` is a thin
+  wrapper that instantiates the real lock with `Lock { greeterMode: true }`, so
+  the login screen is identical to the lock opened with `SUPER+SHIFT+Tab`
+  (clock, wallpaper, profile picture, password dots, fingerprint status).
+  Authentication goes through `greetd-ipc.py`, which speaks greetd's
+  length-prefixed JSON protocol, answers PAM `info` with `response: null`,
+  forwards `secret`/`visible` prompts and starts `/usr/bin/start-hyprland`
+  with the `XDG_SESSION_*` environment. Installed manually as root with
+  `sudo config/43pr-greeter/install.sh` (backs up `/etc/greetd/config.toml`);
+  hyprlogin remains installed as the classic fallback, reachable from the
+  "Login clásico" link that appears only after a failed authentication.
+- Shared `MediaService.qml`: the bar, lock, media OSD and lyrics OSD now read
+  the same MPRIS player, and queue positions, lyrics sync/search and the
+  Spotify CDP queue were fixed.
+- `config/43pr/bin/wallpaper-fit.py` composites each output's wallpaper inside
+  `general:gaps_out` (black margins, source stretched to the inner rectangle)
+  and applies it per output with `awww img --resize stretch -t none`. It is
+  wired into the `SUPER+W` picker, the legacy picker, random wallpaper
+  (`SUPER+ALT+W`) and restore; GIFs stay full-bleed and the lock/greeter keep
+  the original unfitted image.
 
 ### Changed
 
@@ -134,9 +159,55 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `~/.config/hypr/monitors.local.lua`, which is loaded last.
 - The `slurp` area-selection guide uses a neutral white fill and border over
   the dark veil instead of a red highlight.
+- The Quickshell bar renders small glyphs with QtRendering and drops the
+  net/bt/power offsets that pushed them off-centre; input masks, screen
+  reservation, click handling and media-title elision were fixed.
+- The Settings window stays mapped for its close animation and takes exclusive
+  keyboard focus while open; the side panel focus and input-mask lifecycle was
+  fixed as well.
+- The upstream Settings pages use Debian package management instead of
+  pacman/AUR: updates run `apt-get update` + `apt-get full-upgrade` and count
+  with `apt-get -s full-upgrade`; storage cleanup runs `apt-get clean` and
+  `apt-get -y autoremove --purge`; cursor themes install through `apt-get` and
+  are removed with `dpkg -S` + `apt-get purge`; OCR languages install
+  `tesseract-ocr-<code>` through `pkexec /usr/bin/apt-get`. Flatpak is
+  unchanged.
+- Lock and greeter backgrounds paint a black base and stretch the wallpaper
+  into the live `general:gaps_out` (all 1-4 CSS value forms), clipped, so they
+  show the same black margins as the desktop; screenshot mode keeps the full
+  surface and is not inset twice. The greeter compositor matches the session
+  outputs (eDP-1 at 1.75 on `0x0`, HDMI-A-1 at 1.0 on `1646x0`) with
+  `gaps_out = 3 8 8 8`, so UI density and margins match the normal lock on both
+  displays.
+- `SUPER+SPACE` computes the 70% floating geometry in logical units
+  (`monitor.width / monitor.scale`) instead of physical pixels. On the
+  1.75-scaled laptop a tiled window now floats centred at 1152×720 in
+  (247,154) instead of a 2016×1261 box that overflowed the screen and left the
+  window off-centre. Only the tiled → floating transition gets the geometry;
+  unfloating never moves the window, and the pinned media/lyrics desktop cards
+  stay floating (their own pin button owns pin/unpin).
+- `theme.py` recolours the full Papirus default-blue alias closure
+  (`folder-videos`, `user-desktop`, `user-home`, `folder-downloads`, …),
+  weights the reference body blue correctly and scans the Papirus tree once per
+  generation, alternating `43pr-icons-a`/`43pr-icons-b` so GTK reloads the
+  icons.
+- Efficiency: the lock/greeter defer MPRIS behind a `Loader`, skip the `getent`
+  user probe in greeter mode, read weather from the side-panel cache and decode
+  the background at surface size; the bar polls `nmcli` every 30 s, Wi-Fi radio
+  state every 5 minutes and re-asserts its input mask every 2 s; the dead
+  `wttr.in` request was removed. Wallpaper composition uses draft JPEG decode,
+  RGB output, `reducing_gap=2.0` and a 256 MB cache cap.
 
 ### Fixed
 
+- The bar notification icon is a dedicated Tabler bell (`U+EA35`) with a 9 px
+  badge at (+6,-6) instead of the MDI bell plus oversized badge. The old badge
+  covered part of the bell and broke its optical centring; it now matches the
+  size and spacing of the other bar glyphs.
+- The wallpaper carousel keeps the centred tile selected when it opens even if
+  the pointer already rests over another tile: the first hover event (and any
+  repeat within 2 px) is ignored, so Enter applies the centred wallpaper.
+  Arrows + Enter and clicking still select and apply the expected tile.
 - Settings → Network no longer lists the same Wi-Fi network several times.
   `nmcli device wifi list` prints one line per BSSID, so an SSID broadcast by
   several access points (2.4/5/6 GHz bands, repeaters, mesh nodes) was added

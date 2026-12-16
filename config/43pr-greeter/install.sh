@@ -1,6 +1,6 @@
 #!/bin/sh
 # Install the Quickshell greetd greeter. Run as root:
-#   sudo /home/manu/43pr-debian-integration/config/43pr-greeter/install.sh
+#   sudo ./config/43pr-greeter/install.sh   (from the repository root)
 #
 # This does NOT restart greetd: doing so from the current graphical session
 # would terminate that session. The new greeter is used on the next boot.

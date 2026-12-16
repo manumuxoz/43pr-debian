@@ -153,4 +153,4 @@ readelf -d /usr/bin/hyprlogin | grep NEEDED | grep -i hypr || true
 say "Listo"
 echo "No he reiniciado greetd; el binario se usará en el próximo login o reinicio."
 echo "Rescate si el greeter fallara:"
-echo "  sudo install -m755 /home/manu/Proyectos/hyprlogin-instalacion/hyprlogin /usr/bin/hyprlogin"
+echo "  sudo install -m755 /ruta/al/hyprlogin /usr/bin/hyprlogin"

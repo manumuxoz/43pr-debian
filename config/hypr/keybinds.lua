@@ -220,14 +220,26 @@ local function center_floating_window(w)
         return
     end
 
-    local target_w = math.floor(mon.width * 0.7)
-    local target_h = math.floor(mon.height * 0.7)
+    -- Hyprland reports monitor width/height in physical pixels, while window
+    -- geometry and the resize/move dispatchers use layout units. On a
+    -- fractional-scale output (eDP-1 at 1.75) using the physical size yielded
+    -- a 70% box larger than the logical screen, so the window overflowed
+    -- instead of sitting centred. Convert to logical units first.
+    local scale = mon.scale or 1
+    if scale <= 0 then
+        scale = 1
+    end
+    local logical_w = math.floor(mon.width / scale + 0.5)
+    local logical_h = math.floor(mon.height / scale + 0.5)
+
+    local target_w = math.floor(logical_w * 0.7)
+    local target_h = math.floor(logical_h * 0.7)
     hl.dispatch(hl.dsp.window.resize({ x = target_w, y = target_h, relative = false, window = w }))
 
     local mon_x = mon.x or 0
     local mon_y = mon.y or 0
-    local target_x = mon_x + math.floor((mon.width - target_w) / 2)
-    local target_y = mon_y + math.floor((mon.height - target_h) / 2)
+    local target_x = mon_x + math.floor((logical_w - target_w) / 2)
+    local target_y = mon_y + math.floor((logical_h - target_h) / 2)
     hl.dispatch(hl.dsp.window.move({ x = target_x, y = target_y, relative = false, window = w }))
 end
 

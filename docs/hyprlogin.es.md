@@ -4,6 +4,15 @@
 
 # hyprlogin instalado — notas (Debian 13, trixie)
 
+> **hyprlogin ya no es el greeter predeterminado.** Desde el 2026-12-15 la
+> pantalla de login es el greeter de Quickshell de `config/43pr-greeter/`, un
+> envoltorio fino sobre el bloqueo real (`Lock { greeterMode: true }`).
+> hyprlogin sigue instalado como respaldo («Login clásico» tras un fallo de
+> autenticación) y para recuperación manual; el resto de este documento se
+> mantiene para ese respaldo y para recompilar el binario. Ver
+> [`config/43pr-greeter/README.md`](../config/43pr-greeter/README.md) y
+> [`docs/debian-adaptations.md`](debian-adaptations.md).
+
 ## Qué es
 `hyprlogin` es un greeter para `greetd` forkeado de `hyprlock` (mismo aspecto
 que la pantalla de bloqueo). Repo: https://github.com/AuthenticSm1les/hyprlogin

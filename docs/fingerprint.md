@@ -70,7 +70,7 @@ fprintd-verify
 hyprlogin runs as `_greetd`. fprintd's `Claim("")` means *the caller's uid*, and
 claiming another user requires the polkit action
 `net.reactivated.fprint.device.setusername` (`auth_admin_keep`, i.e. root). A
-greeter-side fingerprint would verify `_greetd`, not `manu` — and the greeter
+greeter-side fingerprint would verify `_greetd`, not the login user — and the greeter
 deciding "authenticated" would also be the wrong trust boundary.
 
 Boot login therefore goes through `pam_fprintd` **inside greetd's root PAM
@@ -357,7 +357,12 @@ If the sensor stops after suspend/resume in a recovery lock, unlock with the
 password and lock again (or restart fprintd). These are hyprlock/claim issues,
 not the SDCP session.
 
-## Greetd / hyprlogin (boot login)
+## Greetd PAM stack (Quickshell greeter and hyprlogin fallback)
+
+Since 2026-12-15 the default greetd greeter is the Quickshell lock wrapper in
+`config/43pr-greeter/`, which authenticates through `greetd-ipc.py`; it uses the
+same `/etc/pam.d/greetd` stack described here. The hyprlogin-specific notes
+below apply to the "Login clásico" fallback and to manual recovery.
 
 `etc/pam.d/greetd` (installed by the script):
 
@@ -393,7 +398,7 @@ Set the real user in `/etc/hyprlogin/hyprlogin.conf` so the PAM conversation
 
 ```ini
 sessions {
-    default_user = manu
+    default_user = <usuario>
     default_session = hyprland.desktop
 }
 ```

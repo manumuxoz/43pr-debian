@@ -1,10 +1,12 @@
 # 43PR dotfiles para Debian 13 (trixie)
 
-> **Estado (2026-12-14):** el escritorio activo es el shell Quickshell upstream;
+> **Estado (2026-12-15):** el escritorio activo es el shell Quickshell upstream;
 > Waybar, wofi y el shell QML legacy quedan solo como fallback de emergencia
-> (hyprlock se conserva solo para recuperación manual). Ajustes es el panel
-> upstream: las páginas Debian Power/Monitors/Configs y el selector CPU MODE no
-> forman parte de él. Ver `docs/debian-adaptations.md` §22.
+> (hyprlock se conserva solo para recuperación manual). La pantalla de login es
+> el **greeter de Quickshell** —el bloqueo reutilizado en modo greeter— con
+> hyprlogin como respaldo clásico. Ajustes es el panel upstream: las páginas
+> Debian Power/Monitors/Configs y el selector CPU MODE no forman parte de él.
+> Ver `docs/debian-adaptations.md` §22.
 
 [![Licencia: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Debian 13](https://img.shields.io/badge/Debian-13-A81D33?logo=debian&logoColor=white)](packages.txt)
@@ -14,8 +16,9 @@
 Adaptación a Debian 13 del rice [43PR dotfiles](https://github.com/43PR/dotfiles)
 (*"Hyprland + Quickshell setup"*), funcionando con **Hyprland 0.55 (config en
 Lua)** y el shell upstream **Quickshell 0.3**, con pantalla de login
-**greetd/hyprlogin** y **desbloqueo por huella**. Waybar 0.12 queda solo para el
-shell legacy de emergencia.
+**greetd/Quickshell** (el bloqueo reutilizado como greeter, hyprlogin como
+respaldo) y **desbloqueo por huella**. Waybar 0.12 queda solo para el shell
+legacy de emergencia.
 
 > **Proyecto original:** [43PR dotfiles](https://github.com/43PR/dotfiles) —
 > https://github.com/43PR/dotfiles — *"Hyprland + Quickshell setup"*, MIT, © 43PR.
@@ -58,12 +61,12 @@ activo es el de Quickshell.
 |---|---|
 | Config de Hyprland | Archivos Lua (`hyprland.lua`, `keybinds.lua`, `look.lua`, `monitors.lua`, `rules.lua`) |
 | Barra | Barra de Quickshell 0.3 (upstream) en el shell activo; Waybar 0.12 + `waybar-ipc-shim.py` solo en el fallback legacy |
-| Widgets | Quickshell: OSD de medios (volumen + media, cualquier reproductor MPRIS), panel de notificaciones, OSDs de brillo/captura/grabación, lista de tareas, menú de energía, ventana de ajustes, lanzador, panel lateral, selector de fondos (`hyprquickpaper`) |
-| Motor de temas | `~/.config/43pr/bin/theme.py` — paletas, fondos, matugen (opcional), sincronización con el login |
+| Widgets | Quickshell: pantalla de bloqueo (también el greeter), OSD de medios (volumen + media, cualquier reproductor MPRIS), panel de notificaciones, OSDs de brillo/captura/grabación, lista de tareas, menú de energía, ventana de ajustes, lanzador, panel lateral, carrusel de fondos (`hyprquickpaper`) |
+| Motor de temas | `~/.config/43pr/bin/theme.py` — paletas, fondos ajustados (`wallpaper-fit.py`), matugen (opcional), sincronización con el login |
 | Lanzadores / UI | lanzador y panel lateral de Quickshell en el shell activo; wofi es solo legacy; kitty (dunst se mantiene solo como respaldo) |
 | fastfetch | Cabecera Debian ASCII animada al abrir kitty; ver [`scripts/debian-ascii/`](scripts/debian-ascii/README.md) |
 | Cámara | `scripts/camera.sh` — webcam por V4L2: vista previa flotante con mpv (`SUPER+C`), foto (`s`) y grabación (`r`) desde la propia ventana |
-| Pantalla de login | **hyprlogin** (greeter de greetd forkeado de hyprlock) + sincronización de tema + huella por PAM |
+| Pantalla de login | **Greeter de Quickshell** (`config/43pr-greeter/`): la pantalla de bloqueo reutilizada en modo greeter, IPC de greetd + huella por PAM; hyprlogin queda como respaldo clásico |
 | Parches | fix de carrera + PAM-info en hyprlogin, fixes de libfprint (`egismoc` + reconexión SDCP y robustez) |
 
 `PowerAgent`, `SettingsCornerTrigger` y `NotepadWindow` se eliminaron de ambos
@@ -90,7 +93,14 @@ de carga ni Turbo Boost). Ver [`docs/debian-adaptations.md` §22](docs/debian-ad
 - **hyprpaper 0.8.4 falla al reaplicar fondo** → el fondo lo gestiona el
   `awww` real compilado en `~/.local`, con el shim `swaybg`/`awww` como
   respaldo.
-- **hyprlogin** compilado en Debian + parche de carrera —
+- **Greeter de Quickshell** (`config/43pr-greeter/`): greetd arranca
+  `qs -p shell.qml`, un envoltorio fino sobre el bloqueo real
+  (`Lock { greeterMode: true }`) que autentica mediante `greetd-ipc.py`
+  (contraseña por PAM + huella) y ofrece un enlace «Login clásico» tras un
+  fallo de autenticación — ver
+  [`config/43pr-greeter/README.md`](config/43pr-greeter/README.md).
+- **hyprlogin** sigue instalado como respaldo clásico y recuperación manual
+  (compilación Debian + parche de carrera) —
   [`docs/hyprlogin.es.md`](docs/hyprlogin.es.md) (versión
   [en inglés](docs/hyprlogin.md)).
 - **Huella** (EgisTech `1c7a:0587`, también `0584`/`05a5`) con fprintd + PAM —
@@ -130,6 +140,11 @@ cd 43pr-debian
 #    Ajustes → Power cambie el perfil de CPU, Turbo Boost y el límite de carga
 #    de la batería sin contraseña (regla sudoers estrecha; una sola vez):
 sudo bash scripts/install-power-sudoers.sh
+
+# 4. Opcional: instala el greeter de Quickshell como root. El instalador de
+#    usuario no lo ejecuta; reescribe /etc/greetd/config.toml y se aplica en
+#    el siguiente arranque. hyprlogin queda instalado como respaldo:
+sudo config/43pr-greeter/install.sh
 ```
 
 El panel de Ajustes upstream activo no tiene páginas Power, Monitors ni Configs,
@@ -189,14 +204,16 @@ archivo y `uninstall.sh` no los usa.
    Temas incluye 26 presets; para que persistan al cambiar el fondo, pon
    `override = true` en el TOML del tema.
 3. Cierra sesión y arranca Hyprland (`start-hyprland` desde una TTY funciona;
-   greetd/hyprlogin es opcional).
-4. Opcional: login con `/etc/hyprlogin` (`docs/hyprlogin.es.md`) y huella
-   (`docs/fingerprint.md`).
+   el greeter es opcional).
+4. Opcional: greeter de Quickshell (`sudo config/43pr-greeter/install.sh`, ver
+   `config/43pr-greeter/README.md`), respaldo hyprlogin
+   (`docs/hyprlogin.es.md`) y huella (`docs/fingerprint.md`).
 
 ### Atajos
 
 Ver [`config/hypr/SHORTCUTS.md`](config/hypr/SHORTCUTS.md) (algunas entradas
-todavía describen el shell legacy). Destacados: `SUPER+W` selector de fondos,
+todavía describen el shell legacy). Destacados: `SUPER+SHIFT+Tab` bloquea (el
+mismo bloqueo que reutiliza el greeter), `SUPER+W` carrusel de fondos,
 `SUPER+ALT+W` fondo aleatorio, `SUPER+I` ajustes de Quickshell,
 `SUPER+SHIFT+T` lista de tareas, `SUPER+SHIFT+N` panel de notificaciones,
 `SUPER+SHIFT+M` panel de medios, `SUPER+SHIFT+E` menú de energía, `SUPER+R`
@@ -215,7 +232,7 @@ El resto es el 43PR original (enfoque estilo vim, scratchpad, capturas en
 config/      archivos que van a ~/.config/ (hypr, waybar, quickshell, 43pr, …)
 local/bin/   helpers que van a ~/.local/bin/ (shim de awww, screen-record.sh, gui-switch.sh, lanzador de Waybar legacy)
 assets/      fuentes (Roboto Mono)
-etc/         archivos de sistema para el greeter (greetd, hyprlogin, PAM)
+etc/         archivos de sistema para el respaldo hyprlogin (greetd, hyprlogin, PAM)
 patches/     fix de hyprlogin (carrera + PAM-info), parche de compilación de libfprint (obsoleto en el HEAD del fork)
 scripts/     utilidades del greeter + constructor ABI de hyprlogin, instalador/diagnóstico de huella, install-power-sudoers.sh, install-zram.sh
 docs/        notas de Debian, shim, greeter, huella, hardware y energía

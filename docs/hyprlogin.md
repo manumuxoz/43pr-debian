@@ -1,5 +1,14 @@
 # hyprlogin — greetd greeter for Debian 13
 
+> **hyprlogin is no longer the default greeter.** Since 2026-12-15 the login
+> screen is the Quickshell greeter in `config/43pr-greeter/`, a thin wrapper
+> over the real lock (`Lock { greeterMode: true }`). hyprlogin remains
+> installed as the fallback ("Login clásico" after a failed authentication)
+> and for manual recovery; the rest of this document is retained for that
+> fallback and for rebuilding the binary. See
+> [`config/43pr-greeter/README.md`](../config/43pr-greeter/README.md) and
+> [`docs/debian-adaptations.md`](debian-adaptations.md).
+
 [hyprlogin](https://github.com/AuthenticSm1les/hyprlogin) is a work-in-progress
 **greetd greeter forked from hyprlock**: the login screen looks like the lock
 screen of the 43PR rice. It has no Debian package, so it is built from source.
@@ -80,7 +89,7 @@ The fingerprint installer (`scripts/fingerprint/instalar.sh`) preserves an
 already patched hyprlogin that matches the compositor ABI; otherwise it calls
 this script. Rescue if the greeter ever fails: reinstall
 the old known-good binary with
-`sudo install -m755 /home/manu/Proyectos/hyprlogin-instalacion/hyprlogin /usr/bin/hyprlogin`.
+`sudo install -m755 /ruta/al/hyprlogin /usr/bin/hyprlogin`.
 
 ## System files (copies in `etc/`)
 

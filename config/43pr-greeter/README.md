@@ -30,7 +30,7 @@ PAM `info` messages with `response: null` (needed by `pam_fprintd`), forwards
 ## Install
 
 ```sh
-sudo /home/manu/43pr-debian-integration/config/43pr-greeter/install.sh
+sudo ./config/43pr-greeter/install.sh   # from the repository root
 ```
 
 The script copies the files to `/etc/43pr-greeter`, backs up

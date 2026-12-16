@@ -44,7 +44,7 @@
 | --- | --- |
 | `SUPER + Q` | Cerrar la ventana activa |
 | `SUPER + F` | Alternar pantalla completa |
-| `SUPER + Espacio` | Alternar ventana flotante; si queda flotante, la centra y redimensiona al 70 % del monitor |
+| `SUPER + Espacio` | Alternar ventana flotante; al pasar de mosaico a flotante la centra y redimensiona al 70 % del monitor (en unidades lógicas, respetando la escala fraccional) |
 | `SUPER + H` | Foco a la izquierda (estilo vim) |
 | `SUPER + J` | Foco abajo |
 | `SUPER + K` | Foco arriba |
