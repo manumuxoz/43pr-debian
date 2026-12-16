@@ -11,8 +11,9 @@
 > **Barra y bloqueo:** `SUPER+SHIFT+W` muestra/oculta la barra de Quickshell y
 > `SUPER+SHIFT+Tab` bloquea con el lock de Quickshell. Waybar, wofi y hyprlock
 > ya no forman parte del escritorio activo: quedan como fallback/recovery
-> (`~/.local/bin/gui-switch.sh legacy`, ver **Fallback legacy**). Wofi solo se
-> sigue usando en el menú de opacidad de `SUPER+O`.
+> (`~/.local/bin/gui-switch.sh legacy`, ver **Fallback legacy**). El menú de
+> opacidad de `SUPER+O` es el launcher de Quickshell; wofi queda solo para el
+> fallback legacy.
 
 ## Lanzadores / aplicaciones
 
@@ -155,16 +156,18 @@ Funcionan también con la pantalla bloqueada (`locked`).
 
 | Atajo | Acción |
 | --- | --- |
-| `Delete` (sin modificadores) | Captura del **monitor con el foco** (`grim -o`) → `~/Imágenes/Capturas de pantalla/<fecha-hora>.png`; copia al portapapeles (`wl-copy`) y notificación OSD (`qs ipc call screenshot notify`); guardado y copia se controlan con `~/.config/quickshell/state/screenshot.conf` |
-| `SUPER + Supr (Delete)` o `SHIFT + Supr` | Captura de **área**: `slurp` + `grim -g` → mismo flujo (archivo, portapapeles, notificación); `Esc` cancela sin guardar; wrapper `~/.config/hypr/scripts/screenshot-area.sh` |
+| `SUPER + SHIFT + Supr (Delete)` | Captura de **todos los monitores** (`grim`) → `~/Imágenes/Capturas de pantalla/<fecha-hora>.png`; copia al portapapeles (`wl-copy`) y notificación OSD (`qs ipc call screenshot notify`); guardado y copia se controlan con `~/.config/quickshell/state/screenshot.conf` |
+| `SUPER + Supr (Delete)` | Captura de **área**: `slurp` + `grim -g` → mismo flujo (archivo, portapapeles, notificación); `Esc` cancela sin guardar; wrapper `~/.config/hypr/scripts/screenshot-area.sh` |
 | `SUPER + CTRL + Supr (Delete)` | Captura de área + anotación: `slurp` + `grim` a un temporal y editor **swappy** (flechas, texto, difuminado); `Ctrl+S` guarda en `~/Imágenes/Capturas de pantalla/` y `Ctrl+C` copia al portapapeles; wrapper `screenshot.sh annotate` |
 | `Fn + F11` (ASUS) | Captura de **área**: la tecla de captura del portátil emite `KEY_SELECTIVE_SCREENSHOT` (`Asus WMI hotkeys`) → `XF86SelectiveScreenshot`; funciona aunque queden Super/Shift pulsados (`ignore_mods`). El firmware también envía `Super+Shift+S`, que se ignora para no mover la ventana al scratchpad; wrapper `~/.config/hypr/scripts/screenshot.sh area` |
-| `SHIFT + F12` | OCR de un área: `slurp` + `grim` + `tesseract`, copia el texto al portapapeles y muestra el resultado en el OSD; idiomas en `~/.config/quickshell/state/ocr.conf` (`OCR_LANG` los fuerza); wrapper `~/.config/hypr/scripts/ocr-area.sh` |
+| `SUPER + SHIFT + F12` | OCR de un área: `slurp` + `grim` + `tesseract`, copia el texto al portapapeles y muestra el resultado en el OSD; idiomas en `~/.config/quickshell/state/ocr.conf` (`OCR_LANG` los fuerza); wrapper `~/.config/hypr/scripts/ocr-area.sh` |
 | `SUPER + R` | Grabar/parar con wf-recorder (monitor con el foco, audio por defecto) → `~/Vídeos/Grabaciones de la pantalla/rec-<fecha-hora>.mp4` (carpeta XDG de vídeos, la misma que usaba GNOME); wrapper `~/.local/bin/screen-record.sh` con PID en `/tmp/osu-rec.pid`; al parar espera a finalizar el MP4 antes de notificar. Mientras grabas se muestra un indicador REC arriba a la derecha (`RecorderOSD.qml`) |
 
-> El bind de monitor completo usa `shot_key` sin `mainMod`: por eso es `Delete`
-> a secas. `SUPER+Delete` y `SHIFT+Delete` están duplicados en `keybinds.lua`
-> y ambos hacen la captura de área.
+> Las tres capturas y el OCR llevan `SUPER`: `Delete`, `Shift+Delete` y
+> `Shift+F12` sin modificador vuelven a llegar a las aplicaciones (borrar,
+> cortar y DevTools). Los valores se editan en Ajustes → Keybinds
+> (`kb_shot`, `kb_shot_area`, `kb_ocr`); `Fn+F11` sigue siendo la tecla de
+> captura de área del portátil.
 
 ## Cámara (webcam)
 
@@ -191,13 +194,11 @@ Funcionan también con la pantalla bloqueada (`locked`).
 | `SUPER + SHIFT + C` | Selector de color — ColorPicker de Quickshell (`qs ipc call colorpicker toggle`) |
 | `SUPER + P` | Selector de color — el mismo ColorPicker de Quickshell (alias) |
 | `SUPER + SHIFT + P` | Luz nocturna on/off — `~/.config/hypr/scripts/nightlight-toggle.sh` (hyprsunset 0.4.0; 4000 K por defecto, temperatura compartida con Ajustes → Display y guardada; `NIGHTLIGHT_TEMP` la fuerza al activar) |
-| `SUPER + O` | Menú de opacidad (wofi): la primera entrada cambia el ámbito (**ventana activa**, por defecto, o **todas las ventanas**) y las demás aplican un preset. La ventana activa se ajusta al instante (sin recargar); el ámbito global se guarda en `~/.local/state/hypr/opacity.lua` y recarga Hyprland. Toggle: repetir el atajo cierra el menú |
-| `SUPER + ALT + O` | Launcher de Quickshell en modo opacidad (`qs ipc call launcher opacity`) |
-| `SUPER + SHIFT + O` | Ciclo de opacidad de la **ventana activa**: 100 → 90 → 80 → 70 → 60 → 50 → 40 → 100 % (`opacity.sh window-cycle`), sin abrir menú |
+| `SUPER + O` | Menú de opacidad del launcher de Quickshell (`qs ipc call launcher opacity`): aplica el preset al ámbito **global**. El valor se guarda en `~/.local/state/hypr/opacity.lua` y recarga Hyprland. Toggle: repetir el atajo cierra el menú |
+| `SUPER + SHIFT + O` | Ciclo de opacidad de la **ventana activa**: 100 → 90 → 80 → 70 → 60 → 50 → 40 → 100 % (`opacity.sh window-cycle`), sin abrir menú. Para un valor concreto: `opacity.sh window N` |
 | `SUPER + W` | Fondos de pantalla — selector de Quickshell (`modules/wallpapers`, vía `~/.local/bin/wallpaper-picker.sh`) |
 | `SUPER + I` | Ajustes de Quickshell (`qs ipc call settings toggle`): panel upstream con System, Audio, Display, Keybinds, Themes, Bar, Appearance, Side Panel, Launcher, Widgets, Input, Network, Bluetooth, Storage y Updates. Sin Power, Monitors, Configs ni CPU MODE |
-| `SUPER + ALT + C` | Tareas y recordatorios — widget Todo de Quickshell (toggle) |
-| `SUPER + SHIFT + T` | Tareas y recordatorios — el mismo widget Todo (atajo fijo): tareas con recordatorio (`30s`, `45m`, `2h`, `1d`, `14:30`, `tomr 9am`…), avisa con `notify-send` |
+| `SUPER + SHIFT + T` | Tareas y recordatorios — widget Todo de Quickshell (atajo editable en Ajustes → Keybinds): tareas con recordatorio (`30s`, `45m`, `2h`, `1d`, `14:30`, `tomr 9am`…), avisa con `notify-send` |
 | `SUPER + SHIFT + M` | Panel de medios — MediaOSD de Quickshell (carátula, controles, cava; cualquier reproductor MPRIS) |
 | `SUPER + SHIFT + N` | Panel de notificaciones — Quickshell: toasts, historial persistente, No Molestar y sonido |
 | `SUPER + M` | Silenciar/desilenciar el micrófono por defecto y actualizar el indicador del OSD |
@@ -257,17 +258,15 @@ Estado tras la revisión de `keybinds.lua` con Hyprland 0.55.2 (config Lua):
    `screenshot.sh` espera 200 ms antes de lanzar `grim`; sin esa espera,
    Hyprland todavía conserva el último frame con el overlay de `slurp` y la
    captura sale con el borde de la selección incrustado.
-7. **Opacidad por ventana**: `SUPER+O` aplica el preset elegido al ámbito que
-   muestra la primera entrada del menú («ventana activa», por defecto, o «todas
-   las ventanas»; seleccionarla cambia de ámbito). En la ventana activa se aplica
-   en caliente con `hl.dsp.window.set_prop` (Hyprland 0.55 ya no acepta
-   `hyprctl setprop` como petición directa). Se fijan `opacity` y
-   `opacity_inactive` para que la transparencia se mantenga al perder el foco, y
-   no se modifica la configuración; el ajuste dura hasta cerrar esa ventana. Una
-   ventana a pantalla completa sigue opaca, igual que con la regla global. El
-   ámbito global se guarda en `~/.local/state/hypr/opacity.lua` (lo lee
-   `rules.lua` al cargar, así sobrevive a install/update), se aplica también a
-   las ventanas que ya tenían una opacidad propia y recarga Hyprland. Sin
-   ventana activa, el menú aplica directamente el ámbito global. El resto de
-   comandos (`window`, `global`, `window-step`, `window-cycle`, `reset`,
-   `status`) están en `opacity.sh --help`.
+7. **Opacidad**: `SUPER+O` abre el launcher de Quickshell en modo opacidad y
+   aplica el preset elegido al ámbito **global**; el valor se guarda en
+   `~/.local/state/hypr/opacity.lua` (lo lee `rules.lua` al cargar, así
+   sobrevive a install/update), se aplica también a las ventanas que ya tenían
+   una opacidad propia y recarga Hyprland. La opacidad por ventana sigue
+   disponible con `SUPER+SHIFT+O` (ciclo) o `opacity.sh window N`; se aplica en
+   caliente con `hl.dsp.window.set_prop` (Hyprland 0.55 ya no acepta
+   `hyprctl setprop` como petición directa), fija `opacity` y
+   `opacity_inactive` para que la transparencia se mantenga al perder el foco y
+   no modifica la configuración. Una ventana a pantalla completa sigue opaca.
+   El resto de comandos (`window`, `global`, `window-step`, `window-cycle`,
+   `reset`, `status`) están en `opacity.sh --help`.

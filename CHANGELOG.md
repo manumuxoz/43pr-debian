@@ -200,6 +200,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Settings → Keybinds no longer creates doubled actions. Hyprland runs every
+  bind that matches a chord, so the old editable defaults (side panel `S`,
+  lock `Tab`, notes `C`, opacity `O`) fired together with the scratchpad,
+  previous-workspace, camera and opacity-script binds. The editable defaults
+  now match `keybinds.lua` (side panel `GRAVE`, lock `SHIFT+Tab`, power
+  `SHIFT+E`, notes `SHIFT+T`, opacity `O`, theme `SHIFT+D`) and the page
+  refuses a chord already used by another editable, custom or fixed bind
+  (normalised so modifier order does not matter), both when editing a
+  built-in row and when saving the new-bind form.
+- `SUPER+O` opens only the Quickshell opacity launcher; the duplicate wofi
+  `opacity.sh` menu bind was removed. Per-window opacity remains on
+  `SUPER+SHIFT+O` (cycle) and `opacity.sh window N`.
+- Screenshots and OCR no longer steal plain keys from applications: full
+  screenshot is `SUPER+SHIFT+Delete`, area `SUPER+Delete`, annotate
+  `SUPER+CTRL+Delete` and OCR `SUPER+SHIFT+F12`. `Delete`, `Shift+Delete`
+  and `Shift+F12` reach the focused application again (Delete, Cut and the
+  app's own shortcuts).
 - The bar notification icon is a dedicated Tabler bell (`U+EA35`) with a 9 px
   badge at (+6,-6) instead of the MDI bell plus oversized badge. The old badge
   covered part of the bell and broke its optical centring; it now matches the

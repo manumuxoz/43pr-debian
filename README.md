@@ -214,8 +214,8 @@ lock the greeter reuses), `SUPER+W` wallpaper picker carousel,
 `SUPER+ALT+W` random wallpaper, `SUPER+I` Quickshell settings,
 `SUPER+SHIFT+T` todo list, `SUPER+SHIFT+N` notification panel,
 `SUPER+SHIFT+M` media panel, `SUPER+SHIFT+E` power menu, `SUPER+R` screen
-recording, `SUPER+C` webcam preview, `SUPER+O` opacity menu (focused window by
-default, or all windows), `SUPER+SHIFT+O` cycles the focused window's opacity,
+recording, `SUPER+C` webcam preview, `SUPER+O` global opacity menu,
+`SUPER+SHIFT+O` cycles the focused window's opacity,
 `SUPER+SHIFT+D` theme toggle, `SUPER+SHIFT+W` toggles the Quickshell bar.
 `SUPER+ALT+SHIFT+F12` switches to the legacy shell and `SUPER+ALT+SHIFT+F11`
 returns to the new one.

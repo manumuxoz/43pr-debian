@@ -57,25 +57,25 @@ Item {
         { id: "close",         label: "CLOSE ACTIVE WINDOW",         def: "Q" },
         { id: "settings",      label: "SETTINGS",                    def: "I" },
         { id: "browser",       label: "BROWSER",                     def: "B" },
-        { id: "sidepanel",     label: "SIDE PANEL",                  def: "S" },
+        { id: "sidepanel",     label: "SIDE PANEL",                  def: "GRAVE" },
         { id: "fullscreen",    label: "FULLSCREEN",                  def: "F" },
         { id: "float",         label: "FLOATING WINDOW",             def: "Space" },
-        { id: "lock",          label: "LOCK SCREEN",                 def: "Tab" },
-        { id: "power",         label: "POWER MENU",                  def: "GRAVE" },
+        { id: "lock",          label: "LOCK SCREEN",                 def: "SHIFT + Tab" },
+        { id: "power",         label: "POWER MENU",                  def: "SHIFT + E" },
         { id: "opacity",       label: "OPACITY",                     def: "O" },
         { id: "clipboard",     label: "CLIPBOARD",                   def: "V" },
-        { id: "todo",          label: "NOTES & REMINDERS",           def: "C" },
+        { id: "todo",          label: "NOTES & REMINDERS",           def: "SHIFT + T" },
         { id: "colorpicker",   label: "COLOR PICKER",                def: "SHIFT + C" },
         { id: "wallpapers",    label: "WALLPAPERS PICKER",           def: "W" },
         { id: "record",        label: "TOGGLE SCREEN RECORDING",     def: "R" },
-        { id: "theme",         label: "TOGGLE DARK/LIGHT MODE",      def: "period" },
+        { id: "theme",         label: "TOGGLE DARK/LIGHT MODE",      def: "SHIFT + D" },
         { id: "bar",           label: "TOGGLE BAR",                  def: "SHIFT + W" },
         { id: "layout",        label: "KB LAYOUT",                   def: "X" },
         { id: "mic",           label: "TOGGLE MIC MUTE",             def: "M" },
         // noSuper: bound as-is in keybinds.lua, SUPER is not prepended
-        { id: "shot",          label: "SCREENSHOT (FULL)",           def: "Delete",         noSuper: true },
-        { id: "shot_area",     label: "SCREENSHOT (AREA)",           def: "SHIFT + Delete", noSuper: true },
-        { id: "ocr",           label: "TEXT EXTRACTOR (OCR)",        def: "SHIFT + F12",    noSuper: true }
+        { id: "shot",          label: "SCREENSHOT (FULL)",           def: "SHIFT + Delete" },
+        { id: "shot_area",     label: "SCREENSHOT (AREA)",           def: "Delete" },
+        { id: "ocr",           label: "TEXT EXTRACTOR (OCR)",        def: "SHIFT + F12" }
     ]
 
     // Fixed binds hardcoded in keybinds.lua (display only, not editable)
@@ -86,6 +86,46 @@ Item {
         { id: "fx_ws_move",   label: "MOVE WINDOW TO WORKSPACE",  chord: "SUPER + SHIFT + 1 - 0" },
         { id: "fx_zoom",      label: "ZOOM IN / OUT",             chord: "SUPER + SCROLL" }
     ]
+
+    // Chords hardcoded in keybinds.lua that are not part of the editable rows.
+    // Keep this list in sync when a fixed bind is added or removed: the edit
+    // capture uses it to refuse a key that would trigger two actions at once.
+    readonly property var fixedChords: {
+        const list = [
+            { chord: "SUPER + Tab",                  label: "PREVIOUS WORKSPACE" },
+            { chord: "SUPER + S",                    label: "SCRATCHPAD (toggle)" },
+            { chord: "SUPER + SHIFT + S",            label: "MOVE WINDOW TO SCRATCHPAD" },
+            { chord: "SUPER + ALT + S",              label: "SEND ALL WINDOWS TO SCRATCHPAD" },
+            { chord: "SUPER + C",                    label: "CAMERA PREVIEW" },
+            { chord: "SUPER + SHIFT + N",            label: "NOTIFICATION PANEL" },
+            { chord: "SUPER + SHIFT + M",            label: "MEDIA PANEL" },
+            { chord: "SUPER + SHIFT + O",            label: "CYCLE WINDOW OPACITY" },
+            { chord: "SUPER + SHIFT + P",            label: "NIGHT LIGHT" },
+            { chord: "SUPER + P",                    label: "COLOR PICKER (alias)" },
+            { chord: "SUPER + ALT + W",              label: "RANDOM WALLPAPER" },
+            { chord: "SUPER + CTRL + Delete",        label: "SCREENSHOT: ANNOTATE AREA" },
+            { chord: "SUPER + SHIFT + ALT + E",      label: "EXIT HYPRLAND" },
+            { chord: "SUPER + ALT + M",              label: "SPOTIFY" },
+            { chord: "SUPER + ALT + R",              label: "REM" },
+            { chord: "SUPER + ALT + E",              label: "RANGER" },
+            { chord: "SUPER + ALT + SHIFT + S",      label: "SPOTE" },
+            { chord: "SUPER + ALT + SHIFT + F12",    label: "LEGACY SHELL" },
+            { chord: "SUPER + ALT + SHIFT + F11",    label: "NEW SHELL" }
+        ]
+        for (let i = 0; i <= 9; i++) {
+            const k = String(i)
+            const n = i === 0 ? 10 : i
+            list.push({ chord: "SUPER + " + k,         label: "WORKSPACE " + n })
+            list.push({ chord: "SUPER + SHIFT + " + k, label: "MOVE WINDOW TO WORKSPACE " + n })
+            list.push({ chord: "SUPER + ALT + " + k,   label: "SEND ALL WINDOWS TO WORKSPACE " + n })
+        }
+        for (const k of ["H", "J", "K", "L"]) {
+            list.push({ chord: "SUPER + " + k,         label: "FOCUS " + k })
+            list.push({ chord: "SUPER + SHIFT + " + k, label: "MOVE WINDOW " + k })
+            list.push({ chord: "SUPER + CTRL + " + k,  label: "RESIZE " + k })
+        }
+        return list
+    }
 
     property var bindKeys: ({})
     property string editingId: ""
@@ -104,7 +144,7 @@ Item {
     readonly property string formCaptureId: "__form__"
     readonly property string customPath: home + "/.config/quickshell/state/custom_binds.json"
     readonly property string customLuaPath: home + "/.config/quickshell/state/custom_binds.lua"
-    readonly property bool formValid: formName.trim() !== "" && formCmd.trim() !== "" && formKey !== ""
+    readonly property bool formValid: formName.trim() !== "" && formCmd.trim() !== "" && formKey !== "" && formConflict === ""
 
     function isCustom(id) { return customBinds.some(c => c.id === id) }
 
@@ -155,13 +195,35 @@ Item {
         return "SUPER + " + keyOf(d.id)
     }
 
-    // Label of another bind that already uses the key typed in the form
-    readonly property string formConflict: {
-        if (!formKey) return ""
-        const k = formKey.toLowerCase()
-        const hit = allBinds.find(d => d.id !== formId && rawChord(d).toLowerCase() === k)
-        return hit ? hit.label : ""
+    // Normalise a chord so modifier order and spacing do not matter.
+    function normChord(value) {
+        return String(value || "")
+            .split("+")
+            .map(t => t.trim().toLowerCase())
+            .filter(t => t !== "")
+            .sort()
+            .join("+")
     }
+
+    // Label of another bind that already uses this chord: editable rows,
+    // user-created binds and the fixed chords from keybinds.lua.
+    function conflictFor(id, chord) {
+        const wanted = normChord(chord)
+        if (wanted === "") return ""
+        for (const d of bindDefs) {
+            if (d.id === id) continue
+            if (normChord(rawChord(d)) === wanted) return d.label
+        }
+        for (const c of customBinds) {
+            if (c.id === id) continue
+            if (normChord(c.key) === wanted) return c.label
+        }
+        const fixed = fixedChords.find(x => normChord(x.chord) === wanted)
+        return fixed ? fixed.label : ""
+    }
+
+    // Label of another bind that already uses the key typed in the form
+    readonly property string formConflict: formKey ? conflictFor(formCaptureId, formKey) : ""
 
     function isBrowser(b) { return browsers.some(x => x.bin === b) }
 
@@ -305,11 +367,24 @@ Item {
 
         // Existing custom bind: rebind and save
         if (isCustom(id)) {
+            const clash = conflictFor(id, key)
+            if (clash !== "") {
+                captureHint = "Already used by " + clash + ". Press another combo or Escape."
+                return
+            }
             customBinds = customBinds.map(c => c.id === id ? Object.assign({}, c, { key: key }) : c)
             editingId = ""
             captureHint = ""
             saveCustom()
             releaseToWindow()
+            return
+        }
+
+        // Built-in rows prepend SUPER unless they are full-chord binds.
+        const chord = isNoSuper(id) ? key : "SUPER + " + key
+        const clash = conflictFor(id, chord)
+        if (clash !== "") {
+            captureHint = "Already used by " + clash + ". Press another combo or Escape."
             return
         }
 

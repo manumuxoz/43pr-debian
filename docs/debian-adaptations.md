@@ -469,3 +469,36 @@ these behaviours:
 - **Settings packaging.** The upstream Settings pages use `apt-get`,
   `dpkg` and `pkexec` for updates, storage cleanup, cursor themes and OCR
   languages instead of pacman/AUR, as described in §22.
+
+## 28. Keybind defaults and collision checks
+
+Hyprland does not shadow duplicate chords: every bind whose chord matches runs
+(`hyprctl binds` lists them all, and a test with two binds on `SUPER+F10`
+executed both). The editable rows in Settings → Keybinds and the fixed chords
+in `keybinds.lua` therefore share a single source of truth, and the page now
+refuses a chord that another bind already uses.
+
+- **Defaults.** The editable defaults match `keybinds.lua`: side panel
+  `SUPER+GRAVE`, lock `SUPER+SHIFT+Tab`, power menu `SUPER+SHIFT+E`, notes
+  `SUPER+SHIFT+T`, opacity `SUPER+O`, theme `SUPER+SHIFT+D`, camera
+  `SUPER+C`. This also removes the old three-way clash on `SUPER+Tab`
+  (side panel + lock + previous workspace) and the `SUPER+C` clash between
+  notes and the camera.
+- **One opacity menu.** `SUPER+O` opens the Quickshell launcher in opacity
+  mode and applies the preset to the global opacity; the old wofi
+  `opacity.sh` menu bind was removed (the script remains available for
+  `window`, `global`, `window-step`, `window-cycle`, `reset` and `status`).
+  Per-window opacity stays on `SUPER+SHIFT+O` and `opacity.sh window N`.
+- **Screenshots and OCR.** All three are SUPER chords now: full screenshot
+  `SUPER+SHIFT+Delete`, area `SUPER+Delete`, annotate `SUPER+CTRL+Delete`,
+  OCR `SUPER+SHIFT+F12`. Plain `Delete`, `Shift+Delete` and `Shift+F12` are
+  no longer captured, so editors receive Delete, Cut and the applications
+  receive their own `Shift+F12` shortcuts.
+- **Collision check.** `KeybindsPage.qml` keeps a `fixedChords` registry of
+  the hardcoded binds (workspaces, focus/move/resize, scratchpad, camera,
+  notifications, media, night light, annotate, fallback shell, …). Editing a
+  built-in row, rebinding a custom bind or saving the new-bind form compares
+  the normalised chord (modifier order ignored) against the editable rows,
+  the custom binds and that registry, and keeps listening with an "Already
+  used by …" hint instead of writing a duplicate. The registry must be
+  updated when a fixed bind is added or removed.

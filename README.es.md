@@ -218,8 +218,7 @@ mismo bloqueo que reutiliza el greeter), `SUPER+W` carrusel de fondos,
 `SUPER+SHIFT+T` lista de tareas, `SUPER+SHIFT+N` panel de notificaciones,
 `SUPER+SHIFT+M` panel de medios, `SUPER+SHIFT+E` menú de energía, `SUPER+R`
 grabación de pantalla, `SUPER+C` vista previa de la webcam, `SUPER+O` menú de
-opacidad (ventana activa por defecto, o todas las ventanas), `SUPER+SHIFT+O`
-ciclo de opacidad de la ventana activa, `SUPER+SHIFT+D` cambio de tema,
+opacidad global, `SUPER+SHIFT+O` ciclo de opacidad de la ventana activa, `SUPER+SHIFT+D` cambio de tema,
 `SUPER+SHIFT+W` ocultar/mostrar la barra de Quickshell.
 `SUPER+ALT+SHIFT+F12` cambia al shell legacy y `SUPER+ALT+SHIFT+F11` vuelve al
 nuevo.
