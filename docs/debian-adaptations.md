@@ -419,6 +419,11 @@ always fill the whole output, edge to edge.
 Recent shell and lock fixes (commits 2dd13a1, 8e397f7 and 466dfe3) changed
 these behaviours:
 
+- **Bar clock.** The bar defaults (`Bar.qml` and Settings → Bar) put the
+  clock/weather/tasks group in the top centre and leave the other edges
+  empty; the two defaults objects must stay in sync because Reset writes the
+  Settings one. A bar reset therefore no longer creates a second vertical
+  bar on the left with the clock at middle-left.
 - **Notification bell.** The bar notification icon is a dedicated Tabler
   bell (`U+EA35` in `TablerIconsBar.ttf`) with a 9 px badge at (+6, -6)
   instead of the MDI bell and oversized offset badge, keeping it optically

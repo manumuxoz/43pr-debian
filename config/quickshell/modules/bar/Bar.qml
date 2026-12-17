@@ -15,8 +15,10 @@ import Quickshell.Services.Pipewire
 import Quickshell.Services.UPower
 Scope {
     id: root
+    // Keep this object in sync with the Settings > Bar page (BarPage.qml);
+    // its Reset writes this same object to state/bar-state.json.
     readonly property var defaults: ({
-        position: "left", style: "strip", thickness: 21, margin: 4, insetH: 5, insetV: 5,
+        position: "top", style: "strip", thickness: 21, margin: 4, insetH: 5, insetV: 5,
         reserveSpace: true, noReserve: "top,bottom", allScreens: true, dragModules: true, autoFit: true,
         scale: 1, barScale: 0.8, bgOpacity: 0.45, syncOpacity: true, border: true, borderOpacity: 0.3, radius: 15, calRadius: 15, calScale: 0.9,
         tooltips: true, tooltipHints: true, tooltipBorder: false, tipDelay: 450, tooltipScale: 0.85,
@@ -35,12 +37,12 @@ Scope {
         clockPrimary: "calendar", clockSecondary: "settings", clockTertiary: "barsettings",
         settingsPrimary: "settings", settingsSecondary: "barsettings", settingsTertiary: "none",
         hidden: "settings,netspeed,net,gputemp,night,bright,tasks",
-        startMods: "cputemp,cpu,gpu,ram,tasks,tray,ws,gputemp",
+        startMods: "cputemp,cpu,gpu,ram,tray,ws,gputemp",
         midLeftMods: "",
-        centerMods: "clock,weather",
+        centerMods: "clock,weather,tasks",
         midRightMods: "",
         endMods: "media,volume,battery,net,bt,notif,power,bright,night,settings,netspeed",
-        layout: "{\"top\":{\"start\":\"\",\"midLeft\":\"\",\"center\":\"clock,weather,tasks\",\"midRight\":\"\",\"end\":\"\"},\"right\":{\"start\":\"\",\"midLeft\":\"\",\"center\":\"\",\"midRight\":\"\",\"end\":\"\"},\"bottom\":{\"start\":\"\",\"midLeft\":\"\",\"center\":\"\",\"midRight\":\"\",\"end\":\"\"},\"left\":{\"start\":\"cpu,gpu,ram,cputemp,tray,ws,gputemp\",\"midLeft\":\"\",\"center\":\"\",\"midRight\":\"\",\"end\":\"volume,battery,media,net,bt,notif,power,bright,night,settings,netspeed\"}}"
+        layout: "{\"top\":{\"start\":\"cputemp,cpu,gpu,ram,tray,ws,gputemp\",\"midLeft\":\"\",\"center\":\"clock,weather,tasks\",\"midRight\":\"\",\"end\":\"media,volume,battery,net,bt,notif,power,bright,night,settings,netspeed\"},\"right\":{\"start\":\"\",\"midLeft\":\"\",\"center\":\"\",\"midRight\":\"\",\"end\":\"\"},\"bottom\":{\"start\":\"\",\"midLeft\":\"\",\"center\":\"\",\"midRight\":\"\",\"end\":\"\"},\"left\":{\"start\":\"\",\"midLeft\":\"\",\"center\":\"\",\"midRight\":\"\",\"end\":\"\"}}"
     })
     readonly property var positions: ["top", "right", "bottom", "left"]
     readonly property var styles: ["floating", "joined", "strip", "islands"]

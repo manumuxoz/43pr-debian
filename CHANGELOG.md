@@ -198,6 +198,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The Quickshell bar clock is back at the top centre. The bar defaults (in
+  `Bar.qml` and in Settings → Bar) now put all modules on the top edge
+  (`start` stats, `centre` clock/weather/tasks, `end` status) instead of
+  splitting the clock into a left vertical bar. Resetting the bar no longer
+  creates a second edge bar with the clock at middle-left. The live state was
+  migrated to `layout.top.center = clock,weather,tasks` with the other edges
+  empty.
 - Settings → Keybinds no longer creates doubled actions. Hyprland runs every
   bind that matches a chord, so the old editable defaults (side panel `S`,
   lock `Tab`, notes `C`, opacity `O`) fired together with the scratchpad,
