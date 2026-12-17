@@ -212,11 +212,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `SUPER+O` opens only the Quickshell opacity launcher; the duplicate wofi
   `opacity.sh` menu bind was removed. Per-window opacity remains on
   `SUPER+SHIFT+O` (cycle) and `opacity.sh window N`.
-- Screenshots and OCR no longer steal plain keys from applications: full
-  screenshot is `SUPER+SHIFT+Delete`, area `SUPER+Delete`, annotate
-  `SUPER+CTRL+Delete` and OCR `SUPER+SHIFT+F12`. `Delete`, `Shift+Delete`
-  and `Shift+F12` reach the focused application again (Delete, Cut and the
-  app's own shortcuts).
+- Screenshots and OCR keep their original plain keys: `Delete` (full),
+  `Shift+Delete` (area), `SUPER+CTRL+Delete` (annotate) and `Shift+F12`
+  (OCR), plus the laptop's `Fn+F11` area key. The SUPER variants were tested
+  and reverted: they fire with synthetic input but do not reach the
+  compositor from the physical keyboard on this machine. As before, these
+  plain keys are captured globally.
 - The bar notification icon is a dedicated Tabler bell (`U+EA35`) with a 9 px
   badge at (+6,-6) instead of the MDI bell plus oversized badge. The old badge
   covered part of the bell and broke its optical centring; it now matches the

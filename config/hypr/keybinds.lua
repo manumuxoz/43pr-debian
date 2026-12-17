@@ -24,8 +24,8 @@ local clipboard_key     = "V"
 local layout_key        = "X"
 local float_key         = "Space"
 local record_key        = "R"
-local shot_key          = "SHIFT + Delete"
-local shot_area_key     = "Delete"
+local shot_key          = "Delete"
+local shot_area_key     = "SHIFT + Delete"
 local ocr_key           = "SHIFT + F12"
 local mic_key           = "M"
 
@@ -160,7 +160,7 @@ bind(mainMod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
 bind(mainMod .. " + " .. bar_key, hl.dsp.exec_cmd("qs ipc call bar toggle"))
 bind(mainMod .. " + " .. clipboard_key, hl.dsp.exec_cmd("qs ipc call launcher clipboard"))
 
-bind(mainMod .. " + " .. shot_key, hl.dsp.exec_cmd([==[sh -c '
+bind(shot_key, hl.dsp.exec_cmd([==[sh -c '
 conf="$HOME/.config/quickshell/state/screenshot.conf"
 [ -r "$conf" ] && . "$conf"
 stamp="$(date +%F_%H-%M-%S).png"
@@ -175,9 +175,9 @@ grim "$file" || exit 1
 if [ "${shot_full_clip:-1}" = 1 ]; then wl-copy --type image/png < "$file"; fi
 qs ipc call screenshot notify "$file"
 ']==]))
-bind(mainMod .. " + " .. shot_area_key, hl.dsp.exec_cmd(home .. "/.config/hypr/scripts/screenshot-area.sh"))
+bind(shot_area_key, hl.dsp.exec_cmd(home .. "/.config/hypr/scripts/screenshot-area.sh"))
 
-bind(mainMod .. " + " .. ocr_key, hl.dsp.exec_cmd(home .. "/.config/hypr/scripts/ocr-area.sh"))
+bind(ocr_key, hl.dsp.exec_cmd(home .. "/.config/hypr/scripts/ocr-area.sh"))
 
 -- Custom binds created in Settings > Keybinds (state/custom_binds.lua).
 -- Keys are stored as full chords (SUPER only if it was held), so mainMod is not prepended.

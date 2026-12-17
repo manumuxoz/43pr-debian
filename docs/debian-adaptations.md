@@ -489,11 +489,13 @@ refuses a chord that another bind already uses.
   `opacity.sh` menu bind was removed (the script remains available for
   `window`, `global`, `window-step`, `window-cycle`, `reset` and `status`).
   Per-window opacity stays on `SUPER+SHIFT+O` and `opacity.sh window N`.
-- **Screenshots and OCR.** All three are SUPER chords now: full screenshot
-  `SUPER+SHIFT+Delete`, area `SUPER+Delete`, annotate `SUPER+CTRL+Delete`,
-  OCR `SUPER+SHIFT+F12`. Plain `Delete`, `Shift+Delete` and `Shift+F12` are
-  no longer captured, so editors receive Delete, Cut and the applications
-  receive their own `Shift+F12` shortcuts.
+- **Screenshots and OCR.** These keep their original keys: full screenshot
+  `Delete`, area `Shift+Delete`, annotate `SUPER+CTRL+Delete`, OCR
+  `Shift+F12`, plus the laptop's `Fn+F11` area key. The SUPER variants were
+  tested and reverted: they fire with synthetic input (`ydotool`) but do not
+  reach the compositor from the physical keyboard on this machine. The plain
+  keys are captured globally, so applications do not receive Delete,
+  Shift+Delete or Shift+F12.
 - **Collision check.** `KeybindsPage.qml` keeps a `fixedChords` registry of
   the hardcoded binds (workspaces, focus/move/resize, scratchpad, camera,
   notifications, media, night light, annotate, fallback shell, …). Editing a

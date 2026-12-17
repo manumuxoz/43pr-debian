@@ -156,18 +156,18 @@ Funcionan también con la pantalla bloqueada (`locked`).
 
 | Atajo | Acción |
 | --- | --- |
-| `SUPER + SHIFT + Supr (Delete)` | Captura de **todos los monitores** (`grim`) → `~/Imágenes/Capturas de pantalla/<fecha-hora>.png`; copia al portapapeles (`wl-copy`) y notificación OSD (`qs ipc call screenshot notify`); guardado y copia se controlan con `~/.config/quickshell/state/screenshot.conf` |
-| `SUPER + Supr (Delete)` | Captura de **área**: `slurp` + `grim -g` → mismo flujo (archivo, portapapeles, notificación); `Esc` cancela sin guardar; wrapper `~/.config/hypr/scripts/screenshot-area.sh` |
+| `Delete` (sin modificadores) | Captura de **todos los monitores** (`grim`) → `~/Imágenes/Capturas de pantalla/<fecha-hora>.png`; copia al portapapeles (`wl-copy`) y notificación OSD (`qs ipc call screenshot notify`); guardado y copia se controlan con `~/.config/quickshell/state/screenshot.conf` |
+| `SHIFT + Supr (Delete)` | Captura de **área**: `slurp` + `grim -g` → mismo flujo (archivo, portapapeles, notificación); `Esc` cancela sin guardar; wrapper `~/.config/hypr/scripts/screenshot-area.sh` |
 | `SUPER + CTRL + Supr (Delete)` | Captura de área + anotación: `slurp` + `grim` a un temporal y editor **swappy** (flechas, texto, difuminado); `Ctrl+S` guarda en `~/Imágenes/Capturas de pantalla/` y `Ctrl+C` copia al portapapeles; wrapper `screenshot.sh annotate` |
 | `Fn + F11` (ASUS) | Captura de **área**: la tecla de captura del portátil emite `KEY_SELECTIVE_SCREENSHOT` (`Asus WMI hotkeys`) → `XF86SelectiveScreenshot`; funciona aunque queden Super/Shift pulsados (`ignore_mods`). El firmware también envía `Super+Shift+S`, que se ignora para no mover la ventana al scratchpad; wrapper `~/.config/hypr/scripts/screenshot.sh area` |
-| `SUPER + SHIFT + F12` | OCR de un área: `slurp` + `grim` + `tesseract`, copia el texto al portapapeles y muestra el resultado en el OSD; idiomas en `~/.config/quickshell/state/ocr.conf` (`OCR_LANG` los fuerza); wrapper `~/.config/hypr/scripts/ocr-area.sh` |
+| `SHIFT + F12` | OCR de un área: `slurp` + `grim` + `tesseract`, copia el texto al portapapeles y muestra el resultado en el OSD; idiomas en `~/.config/quickshell/state/ocr.conf` (`OCR_LANG` los fuerza); wrapper `~/.config/hypr/scripts/ocr-area.sh` |
 | `SUPER + R` | Grabar/parar con wf-recorder (monitor con el foco, audio por defecto) → `~/Vídeos/Grabaciones de la pantalla/rec-<fecha-hora>.mp4` (carpeta XDG de vídeos, la misma que usaba GNOME); wrapper `~/.local/bin/screen-record.sh` con PID en `/tmp/osu-rec.pid`; al parar espera a finalizar el MP4 antes de notificar. Mientras grabas se muestra un indicador REC arriba a la derecha (`RecorderOSD.qml`) |
 
-> Las tres capturas y el OCR llevan `SUPER`: `Delete`, `Shift+Delete` y
-> `Shift+F12` sin modificador vuelven a llegar a las aplicaciones (borrar,
-> cortar y DevTools). Los valores se editan en Ajustes → Keybinds
-> (`kb_shot`, `kb_shot_area`, `kb_ocr`); `Fn+F11` sigue siendo la tecla de
-> captura de área del portátil.
+> La captura completa usa `shot_key` sin `mainMod`: `Delete` a secas. La de
+> área usa `Shift+Delete`; `SUPER+CTRL+Delete` anota y `Shift+F12` hace OCR.
+> Estas teclas se capturan globalmente y no llegan a las aplicaciones. Los
+> valores se editan en Ajustes → Keybinds (`kb_shot`, `kb_shot_area`,
+> `kb_ocr`); `Fn+F11` sigue siendo la tecla de captura de área del portátil.
 
 ## Cámara (webcam)
 
