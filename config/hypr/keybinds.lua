@@ -160,7 +160,7 @@ bind(mainMod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
 bind(mainMod .. " + " .. bar_key, hl.dsp.exec_cmd("qs ipc call bar toggle"))
 bind(mainMod .. " + " .. clipboard_key, hl.dsp.exec_cmd("qs ipc call launcher clipboard"))
 
-bind(shot_key, hl.dsp.exec_cmd([==[sh -c '
+bind(mainMod .. " + " .. shot_key, hl.dsp.exec_cmd([==[sh -c '
 conf="$HOME/.config/quickshell/state/screenshot.conf"
 [ -r "$conf" ] && . "$conf"
 stamp="$(date +%F_%H-%M-%S).png"
@@ -175,7 +175,7 @@ grim "$file" || exit 1
 if [ "${shot_full_clip:-1}" = 1 ]; then wl-copy --type image/png < "$file"; fi
 qs ipc call screenshot notify "$file"
 ']==]))
-bind(shot_area_key, hl.dsp.exec_cmd(home .. "/.config/hypr/scripts/screenshot-area.sh"))
+bind(mainMod .. " + " .. shot_area_key, hl.dsp.exec_cmd(home .. "/.config/hypr/scripts/screenshot-area.sh"))
 
 bind(ocr_key, hl.dsp.exec_cmd(home .. "/.config/hypr/scripts/ocr-area.sh"))
 
