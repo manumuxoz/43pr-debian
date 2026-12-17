@@ -16,12 +16,8 @@ if command -v awww >/dev/null 2>&1 && command -v awww-daemon >/dev/null 2>&1; th
            rm -f "${XDG_CACHE_HOME:-$HOME/.cache}/43pr/last-live" ;;
     esac
     for _ in {1..20}; do awww query >/dev/null 2>&1 && break; sleep 0.25; done
-    # Lienzo con los márgenes de Hyprland; `fill` es el respaldo full-bleed.
-    fit="$HOME/.config/43pr/bin/wallpaper-fit.py"
-    if [[ -f "$fit" ]] && python3 "$fit" "$img" fill >/dev/null 2>&1; then
-        exit 0
-    fi
-    awww img "$img" -t none 2>/dev/null && exit 0
+    # Full-bleed: gaps_out only separates tiled windows.
+    awww img "$img" --resize stretch -t none 2>/dev/null && exit 0
 fi
 
 # Debian shim / swaybg fallback.

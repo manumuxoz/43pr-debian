@@ -65,14 +65,10 @@ qs ipc -p "$HOME/.config/quickshell/hyprquickpaper" call hyprquickpaper close \
 pkill -CONT -x mpvpaper 2>/dev/null || true
 pkill -x mpvpaper 2>/dev/null || true
 rm -f "$cache/last-live"
-# El helper compone el lienzo con los márgenes de Hyprland; `fill` es el modo
-# de respaldo si no se puede componer.
-fit="$HOME/.config/43pr/bin/wallpaper-fit.py"
-if [[ -f "$fit" ]] && command -v python3 >/dev/null 2>&1 \
-        && python3 "$fit" "$img" fill; then
-    :
-elif command -v awww >/dev/null 2>&1; then
-    awww img "$img" -t none
+# Full-bleed: the wallpaper fills the whole output; gaps_out only separates
+# tiled windows.
+if command -v awww >/dev/null 2>&1; then
+    awww img "$img" --resize stretch -t none
 else
     "$HOME/.local/bin/awww" img "$img"
 fi

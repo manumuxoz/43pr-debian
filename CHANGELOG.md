@@ -126,12 +126,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Shared `MediaService.qml`: the bar, lock, media OSD and lyrics OSD now read
   the same MPRIS player, and queue positions, lyrics sync/search and the
   Spotify CDP queue were fixed.
-- `config/43pr/bin/wallpaper-fit.py` composites each output's wallpaper inside
-  `general:gaps_out` (black margins, source stretched to the inner rectangle)
-  and applies it per output with `awww img --resize stretch -t none`. It is
-  wired into the `SUPER+W` picker, the legacy picker, random wallpaper
-  (`SUPER+ALT+W`) and restore; GIFs stay full-bleed and the lock/greeter keep
-  the original unfitted image.
+- Wallpapers are applied full-bleed: the `SUPER+W` picker, the legacy
+  hyprquickpaper picker, random wallpaper (`SUPER+ALT+W`) and restore stretch
+  the original image over the whole output, so `general:gaps_out` only
+  separates tiled windows. `wallpaper-fit.py` remains available as an
+  optional manual helper for framed wallpapers but is no longer wired.
 
 ### Changed
 
@@ -172,12 +171,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   are removed with `dpkg -S` + `apt-get purge`; OCR languages install
   `tesseract-ocr-<code>` through `pkexec /usr/bin/apt-get`. Flatpak is
   unchanged.
-- Lock and greeter backgrounds paint a black base and stretch the wallpaper
-  into the live `general:gaps_out` (all 1-4 CSS value forms), clipped, so they
-  show the same black margins as the desktop; screenshot mode keeps the full
-  surface and is not inset twice. The greeter compositor matches the session
-  outputs (eDP-1 at 1.75 on `0x0`, HDMI-A-1 at 1.0 on `1646x0`) with
-  `gaps_out = 3 8 8 8`, so UI density and margins match the normal lock on both
+- Lock and greeter backgrounds are full-bleed: `Lock.qml` stretches the
+  original wallpaper (or the screenshot) over the whole surface, with no
+  `gaps_out` inset, matching the desktop. The greeter compositor matches the
+  session outputs (eDP-1 at 1.75 on `0x0`, HDMI-A-1 at 1.0 on `1646x0`), so UI
+  density and the full-screen background match the normal lock on both
   displays.
 - `SUPER+SPACE` computes the 70% floating geometry in logical units
   (`monitor.width / monitor.scale`) instead of physical pixels. On the
@@ -195,8 +193,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   user probe in greeter mode, read weather from the side-panel cache and decode
   the background at surface size; the bar polls `nmcli` every 30 s, Wi-Fi radio
   state every 5 minutes and re-asserts its input mask every 2 s; the dead
-  `wttr.in` request was removed. Wallpaper composition uses draft JPEG decode,
-  RGB output, `reducing_gap=2.0` and a 256 MB cache cap.
+  `wttr.in` request was removed. The optional `wallpaper-fit.py` helper uses
+  draft JPEG decode, RGB output, `reducing_gap=2.0` and a 256 MB cache cap.
 
 ### Fixed
 

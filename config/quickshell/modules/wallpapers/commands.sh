@@ -14,17 +14,10 @@ case "$resize" in
     *)       awww_resize=crop;    mpv_scale="--panscan=1.0" ;;
 esac
 
-fit="$HOME/.config/43pr/bin/wallpaper-fit.py"
-
-# Compone la imagen en un lienzo con los márgenes de Hyprland (general:gaps_out)
-# y lo aplica por salida. Si el helper no está o falla, full-bleed de antes.
+# Full-bleed: the image always fills the whole output. general:gaps_out only
+# separates tiled windows, it does not frame the wallpaper.
 apply_still() {
-    local image="$1"
-    if [[ -f "$fit" ]] && command -v python3 >/dev/null 2>&1 \
-            && python3 "$fit" "$image" "$resize"; then
-        return 0
-    fi
-    awww img "$image" --resize "$awww_resize" -t none
+    awww img "$1" --resize "$awww_resize" -t none
 }
 
 [[ -f "$img" ]] || { echo "commands.sh: not a file: $img" >&2; exit 1; }
@@ -65,13 +58,8 @@ case "${img,,}" in
         pkill -CONT -x mpvpaper; pkill -x mpvpaper
         rm -f "$HOME/.cache/43pr/last-live"
 
-        # awww handles GIFs natively; los GIF animados se quedan full-bleed
-        # porque el helper sólo compone imágenes estáticas. Evita además el
-        # intento fallido de composición (y sus procesos) en cada GIF.
-        case "${img,,}" in
-            *.gif) awww img "$img" --resize "$awww_resize" -t none ;;
-            *)     apply_still "$img" ;;
-        esac
+        # awww handles GIFs natively as well.
+        apply_still "$img"
 
         # theme.py wants a still image, so use the first frame for animated formats
         case "${img,,}" in

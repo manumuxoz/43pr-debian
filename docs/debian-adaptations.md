@@ -372,8 +372,8 @@ modules.
 logical 1646x1029) and HDMI-A-1 at 1.0 (preferred 1920x1080) at the
 session's logical positions (`0x0` and `1646x0`), with
 `gaps_out = 3 8 8 8`, `kb_layout = es` and no Hyprland logo or splash. That
-keeps LockView's UI factor, DPR and background margins identical to the
-normal lock on each output.
+keeps LockView's UI factor and DPR identical to the normal lock on each
+output; the background itself is full-bleed (see §25).
 
 ## 24. greetd IPC bridge and `hyprlogin` fallback
 
@@ -393,35 +393,26 @@ the bridge is gone); the helper SIGTERMs `qs` (Quickshell 0.3.2 ignores
 `Qt.exit`/`Qt.quit`), and `start.sh` execs `hyprlogin` in the same greeter
 compositor.
 
-## 25. Wallpapers and lock backgrounds inside `gaps_out`
+## 25. Full-bleed wallpapers, lock and greeter backgrounds
 
-Hyprland's `general:gaps_out` (3/8/8/8 in `look.lua`) separates tiled
-windows with black margins, so wallpapers and lock backgrounds now leave
-the same margins.
+`general:gaps_out` separates tiled windows; it does **not** frame the
+wallpaper. The desktop image, the lock background and the greeter background
+always fill the whole output, edge to edge.
 
-- **`wallpaper-fit.py`.** `config/43pr/bin/wallpaper-fit.py` builds a black
-  canvas of each output's logical size, stretches the source image into the
-  `gaps_out` inner rectangle and applies the result per output with
-  `awww img --resize stretch -t none`. The source is deliberately distorted
-  rather than cropped so the whole image stays visible inside the margins.
-  Gaps are read with `hyprctl getoption general:gaps_out -j` (all 1-4 CSS
-  value forms) and default to 3/8/8/8.
-- **Wiring.** The `SUPER+W` picker (`modules/wallpapers/commands.sh`), the
+- **Desktop.** The `SUPER+W` picker (`modules/wallpapers/commands.sh`), the
   legacy hyprquickpaper picker, `random-wallpaper.sh` (`SUPER+ALT+W`) and
-  `wallpaper-restore.sh` use the helper. GIFs bypass it and stay full-bleed;
-  if composition fails the callers fall back to plain `awww`.
-- **Cache and performance.** Fitted canvases live in
-  `~/.cache/43pr/wallpaper-fitted/` (256 MB cap with opportunistic pruning)
-  and are keyed by source path/mtime/size, output and gaps. The helper uses
-  JPEG draft decoding, RGB composition with `reducing_gap=2.0` and a 5 s
-  timeout per `awww` call.
-- **Lock and greeter.** They keep using the original wallpaper rather than
-  the fitted canvas. `Lock.qml` paints a black base and, when the background
-  is the wallpaper (not a screenshot), insets it by the live
-  `general:gaps_out` (1-4 value CSS forms) and stretches it to the inner
-  rectangle with `Image.Stretch` and `clip`. Screenshot mode uses the full
-  surface and is not inset twice. This matches the desktop wallpaper's black
-  margins.
+  `wallpaper-restore.sh` apply the original image with
+  `awww img --resize stretch -t none` (the picker still honours its
+  fit/stretch/center choice). GIFs and the first frame of live videos follow
+  the same path; mpvpaper overlays the video full-bleed.
+- **Lock and greeter.** `Lock.qml` paints a black base and then stretches the
+  original wallpaper (or the screenshot in screenshot mode) over the whole
+  surface with `Image.Stretch`; there is no `gaps_out` inset. Both the normal
+  lock and the greeter use the same component, so they match the desktop.
+- **Optional helper.** `config/43pr/bin/wallpaper-fit.py` still exists for
+  anyone who wants a framed wallpaper manually (black canvas with the source
+  inside `gaps_out`), but no default caller uses it any more. Its cache lives
+  in `~/.cache/43pr/wallpaper-fitted/` and is not refreshed by the picker.
 
 ## 26. Shell, lock, notification and carousel refinements
 

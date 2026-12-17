@@ -62,7 +62,7 @@ activo es el de Quickshell.
 | Config de Hyprland | Archivos Lua (`hyprland.lua`, `keybinds.lua`, `look.lua`, `monitors.lua`, `rules.lua`) |
 | Barra | Barra de Quickshell 0.3 (upstream) en el shell activo; Waybar 0.12 + `waybar-ipc-shim.py` solo en el fallback legacy |
 | Widgets | Quickshell: pantalla de bloqueo (también el greeter), OSD de medios (volumen + media, cualquier reproductor MPRIS), panel de notificaciones, OSDs de brillo/captura/grabación, lista de tareas, menú de energía, ventana de ajustes, lanzador, panel lateral, carrusel de fondos (`hyprquickpaper`) |
-| Motor de temas | `~/.config/43pr/bin/theme.py` — paletas, fondos ajustados (`wallpaper-fit.py`), matugen (opcional), sincronización con el login |
+| Motor de temas | `~/.config/43pr/bin/theme.py` — paletas, fondos a pantalla completa, matugen (opcional), sincronización con el login |
 | Lanzadores / UI | lanzador y panel lateral de Quickshell en el shell activo; wofi es solo legacy; kitty (dunst se mantiene solo como respaldo) |
 | fastfetch | Cabecera Debian ASCII animada al abrir kitty; ver [`scripts/debian-ascii/`](scripts/debian-ascii/README.md) |
 | Cámara | `scripts/camera.sh` — webcam por V4L2: vista previa flotante con mpv (`SUPER+C`), foto (`s`) y grabación (`r`) desde la propia ventana |

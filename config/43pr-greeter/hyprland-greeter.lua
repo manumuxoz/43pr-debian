@@ -22,8 +22,8 @@ hl.monitor({
 
 hl.config({
     general = {
-        -- Same outer gaps as ~/.config/hypr/look.lua; the greeter background
-        -- and the normal lock both inset by these margins.
+        -- Tiled-window gaps for the greeter compositor. The background is
+        -- full-bleed: Lock.qml ignores gaps_out for the wallpaper.
         gaps_out = { top = 3, right = 8, bottom = 8, left = 8 },
     },
     input = {

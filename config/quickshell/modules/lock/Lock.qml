@@ -511,8 +511,8 @@ Scope {
     property string wallpaperSrc: ""
     // theme.py keeps this shared copy in sync for the lock and greeter.
     readonly property string greeterWallpaper: "/var/lib/hyprlogin/wallpaper.jpg"
-    // A screenshot already contains the desktop (and its margins); only the
-    // wallpaper itself is inset by gaps_out.
+    // Wallpapers are full-bleed on the desktop, the lock and the greeter;
+    // general:gaps_out only separates tiled windows.
     readonly property bool bgIsWallpaper: cfg.useWallpaper && wallpaperSrc !== ""
 
     function fileUrl(p) {
@@ -543,39 +543,6 @@ Scope {
     SystemClock {
         id: clock
         precision: SystemClock.Seconds
-    }
-
-    // Same outer gaps as tiled windows (general:gaps_out). The lock and the
-    // greeter inset the background image by these margins, matching the
-    // desktop wallpaper instead of bleeding to the screen edges.
-    property int gapTop: 3
-    property int gapRight: 8
-    property int gapBottom: 8
-    property int gapLeft: 8
-    Process {
-        id: gapsProc
-        running: true
-        command: ["hyprctl", "getoption", "general:gaps_out", "-j"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try {
-                    const css = String(JSON.parse(text).css ?? "").trim()
-                    let v = css.split(/[\s,]+/).map(Number).filter(n => !isNaN(n))
-                    if (v.length === 1) v = [v[0], v[0], v[0], v[0]]
-                    else if (v.length === 2) v = [v[0], v[1], v[0], v[1]]
-                    else if (v.length === 3) v = [v[0], v[1], v[2], v[1]]
-                    if (v.length === 4) {
-                        // The greeter lua sets the same gaps; a zero result
-                        // means hyprctl could not read them, so keep defaults.
-                        if (root.greeterMode && v.every(n => n === 0)) return
-                        root.gapTop = Math.max(0, Math.round(v[0]))
-                        root.gapRight = Math.max(0, Math.round(v[1]))
-                        root.gapBottom = Math.max(0, Math.round(v[2]))
-                        root.gapLeft = Math.max(0, Math.round(v[3]))
-                    }
-                } catch (e) {}
-            }
-        }
     }
 
     // MediaService is only needed by the real lock. The greeter starts before
@@ -1967,9 +1934,9 @@ Scope {
                 }
             }
 
-            // ---- background: inset wallpaper + blur + dim ----------------
-            // The image is clipped to the same outer gaps as tiled windows, so
-            // the lock/greeter shows the same black margin as the desktop.
+            // ---- background: full-bleed wallpaper + blur + dim -----------
+            // The image covers the whole surface, like the desktop wallpaper;
+            // the outer gaps only apply to tiled windows.
             Rectangle {
                 anchors.fill: parent
                 color: "black"
@@ -1977,10 +1944,6 @@ Scope {
             Item {
                 id: bgFrame
                 anchors.fill: parent
-                anchors.topMargin: root.bgIsWallpaper ? root.gapTop : 0
-                anchors.rightMargin: root.bgIsWallpaper ? root.gapRight : 0
-                anchors.bottomMargin: root.bgIsWallpaper ? root.gapBottom : 0
-                anchors.leftMargin: root.bgIsWallpaper ? root.gapLeft : 0
                 clip: true
 
                 Image {
